@@ -171,9 +171,11 @@ async def main():
         await p.set_input_files('.cam input[type=file][multiple]', files=[{'name': 'a.jpg', 'mimeType': 'image/jpeg', 'buffer': bytes(jpg)}, {'name': 'b.jpg', 'mimeType': 'image/jpeg', 'buffer': bytes(jpg)},
                                 {'name': 'c.heic', 'mimeType': 'image/heic', 'buffer': bytes([0,0,0,24,102,116,121,112,104,101,105,99,0,0,0,0])}])
         await p.wait_for_timeout(2500)
+        # ab 2.9.1: Der Hinweis erscheint als Dialog, sobald die Kamera zu ist (vorher lag er unter der offenen Kamera)
+        if await p.evaluate("!!document.querySelector('.cam')"): await p.click('.cam [data-a=done]')
+        await p.wait_for_timeout(1200)
         dlg = await p.evaluate("document.querySelector('.dialog h2')?.textContent || ''")
         if dlg: await p.click('.dialog .btn'); await p.wait_for_timeout(300)
-        if await p.evaluate("!!document.querySelector('.cam')"): await p.click('.cam [data-a=done]')
         await p.wait_for_timeout(400)
         n = await p.evaluate("[document.querySelectorAll('[data-editor] .pgrid[data-k=A] .slot:not(.add)').length, document.querySelectorAll('[data-editor] .slot .busy').length, document.querySelector('[data-editor] .savebtn').disabled]")
         ok(n == [2, 0, False] and 'nicht gelesen' in dlg, f'Mediathek im Editor: 2 Fotos übernommen, HEIF-Hinweis, Speichern frei ({n}, „{dlg}“)')

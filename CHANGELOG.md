@@ -1,5 +1,28 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.9.1 – 19.11.2026
+
+Rückmeldungen der Kollegen: Nach-oben-Knopf, Start oben, Auslöse-Animation, Bild-Abgleich, Fotos aus der Mediathek. Kein Datenbank-Update, Paketformat unverändert. **2.9.1, 2.9.0 und 2.8.x gleichen ohne Einschränkung miteinander ab.** Die Korrekturen am Bild-Abgleich wirken auf dem Gerät, das weitergibt. Deshalb alle Geräte aktualisieren, sobald es geht.
+
+- **Nach oben:** Am Ende jeder langen Liste steht der Knopf **„Nach oben“**. Das gilt für Kreise, Kanäle und Züge aller Abteilungen, die Requisite-Ansichten, die Startseite, „Abgespielt“ und die Cue-Listen. Ab etwa einem Bildschirm Scrollweg erscheint dazu unten links ein **runder Pfeil**. Er verdeckt die „+“-Knöpfe rechts nicht und verschwindet bei offener Tastatur. Lange Blätter (Vorstellungs-Checkliste, Einstellungen, Diagnose …) haben ebenfalls einen Pfeil, Editoren nicht.
+- **Start oben:** Neu laden, ein Update oder ein Neustart beginnt oben. Vorher setzte der Browser die alte Scroll-Position wieder ein. Auf dem iPad quer beginnt der Detailbereich rechts bei einem anderen Eintrag oben. Setzt iOS die App nach dem Zurückholen fort, bleibt alles wie es war (so gewünscht).
+- **Auslöse-Animation:** Das Sucherbild schließt kurz dunkel (kein heller Blitz, auch nicht im Rotlicht), dann fliegt das Bild in die Leiste. Dort ist es sofort zu sehen, noch bevor es gespeichert ist. Der Auslöser gibt nach, die Foto-Nummer springt. Bei „Bewegung reduzieren“ leuchtet stattdessen nur der Rahmen kräftig auf. Das gilt für Doku- und Cue-Kamera. Vorher gab es im dunklen Saal nur einen schwachen Rand, iPad und iPhone vibrieren im Browser nicht.
+- **Behoben – Bilder kamen teilweise nicht auf allen Geräten an:**
+  - Holte ein Gerät ein Bild erst nach seinem Eintrag (abgebrochener Live-Abgleich, Paket von einem Gerät ohne das Bild), ging es im nächsten „Nur Änderungen“-Paket nicht mit. Auf allen weiteren Geräten fehlte es dann dauerhaft. Jetzt gehen nachgeholte Bilder mit.
+  - Live: Hatte die Gegenstelle ein Bild selbst nicht, galt es trotzdem als „übertragen“. Jetzt steht das im Protokoll („… Bilder fehlen auch auf …“).
+  - Live: Nachrichten werden strikt nacheinander verarbeitet, die Buchführung über fehlende Bilder stimmt auch bei schneller Folge.
+  - Bricht die Verbindung mitten in der Bildübertragung ab (Display aus, App gewechselt), steht das im Protokoll. Beim nächsten Abgleich werden die Bilder automatisch angefragt.
+  - Die **Pille** zeigt „n Bilder fehlen“ statt „Synchron“, solange auf dem Gerät Bilder fehlen. Die **Diagnose** nennt Veranstaltung und Eintrag. Ein Sync-Paket meldet, wie viele Bilder dem sendenden Gerät selbst fehlen.
+- **Behoben – Fotos aus der Mediathek fehlten danach:**
+  - Die Dateien werden sofort nach der Auswahl gelesen, nicht erst, wenn sie an der Reihe sind. Bei mehreren Fotos gaben iPad und iPhone spätere Dateien teils nicht mehr heraus. Jede Auswahl nutzt dafür ein eigenes Eingabefeld.
+  - Requisite-Einzelfotos (Übersichtsfoto, Orte, Vorlagen) und „Ersetzen“: Es lässt sich nur noch ein Foto wählen, die Kamera schließt danach, auch bei Serienaufnahme. Vorher blieb nur eines übrig, die anderen verschwanden ohne Hinweis.
+  - **„Ersetzen“** behält das alte Foto, bis das neue fertig ist. Vorher war bei einem unlesbaren neuen Foto auch das alte weg.
+  - Schlägt ein Foto fehl, erscheint ein **Dialog**, der stehen bleibt. Er nennt Dateinamen und Grund und kommt einmal je Auswahl, sobald die Kamera zu ist. Vorher gab es einen Hinweis für 7 Sekunden, der bei mehreren Fotos leicht unterging.
+  - Wurde die Kamera geschlossen, während sie noch startete, lief sie nicht mehr im Hintergrund weiter.
+  - System-Kamera: Ein langsam geliefertes Foto (iCloud) wird nicht mehr nach 1,5 Sekunden verworfen, wenn der Browser „Abbrechen“ meldet.
+- **Kleinigkeit:** Nach dem Antippen eines Knopfs richtet die App die Ansicht nicht mehr neu aus. Das passiert nur noch nach einem Eingabefeld, sonst hielt sanftes Scrollen mittendrin an.
+- **Test:** `test_291.py` (53 Prüfungen, mit zweitem Ordner 2.9.0 inkl. Mischbetrieb per Paket). `test_281.py` wartet auf den Mediathek-Dialog jetzt nach dem Schließen der Kamera. `test_290.py` prüft die Version gegen `version.json`. Alle übrigen Tests laufen unverändert durch.
+
 ## 2.9.0 – 28.10.2026
 
 Stückdaten an einer Stelle: Anlegen und Bearbeiten in einem Formular, Besetzung schon beim Anlegen, Zuständige je Abteilung, abgespielte Stücke ausblenden und ein Gastspiel-Schalter je Stück. Kein Datenbank-Update, Paketformat unverändert – **2.9.0 und 2.8.x gleichen ohne Einschränkung miteinander ab**, Geräte können auch später aktualisiert werden. Ausblenden und Zuständige sind nur auf Geräten mit 2.9.0 sichtbar; ältere Geräte tragen die Angaben unverändert weiter.

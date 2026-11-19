@@ -703,6 +703,20 @@ button.item:hover{background:var(--surf2)}
 .cam .ctrl{display:flex;align-items:center;justify-content:space-between;width:min(560px,100%);padding:18px 24px 6px;gap:12px}
 .cam .shutter{flex:none;width:84px;height:84px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000}
 .cam .shutter:active{transform:scale(.94)}
+/* Auslöse-Rückmeldung (ab 2.9.1): Verschluss (dunkel – blendet nicht), Bild fliegt in die Leiste, Auslöser gibt nach, Zähler springt */
+.cam .vf .shut{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}
+.cam .vf .shut.go{animation:shut .26s ease-out}
+@keyframes shut{25%{opacity:.82}}
+.cam .shutter{transition:transform .12s ease}
+.cam .shutter.press{transform:scale(.86)}
+.cam .vf .hintlbl.pop{animation:hpop .45s ease}
+@keyframes hpop{30%{transform:scale(1.18);background:var(--kc,#c4352b);color:#fff}}
+.flyshot{position:fixed;z-index:230;pointer-events:none;border-radius:8px;object-fit:cover;box-shadow:0 8px 28px rgba(0,0,0,.6);border:2px solid rgba(255,255,255,.7);will-change:transform,opacity}
+html[data-theme="red"] .flyshot{border-color:#7a1c16}
+.cam .strip img.new,.ccam .strip .cth.new{animation:snew .5s ease}
+@keyframes snew{0%{transform:scale(.4);opacity:.2}60%{transform:scale(1.12);opacity:1}}
+/* „Bewegung reduzieren“: keine Bewegung, dafür kräftiger Rahmen für einen Moment */
+.cam .vf.shotok{box-shadow:inset 0 0 0 8px var(--kc,#c4352b)!important}
 .cam .cbtn{width:56px;height:56px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;display:grid;place-items:center}
 .cam .cbtn[aria-pressed="true"]{background:#ffcc33;color:#000}
 .cam .strip{display:flex;gap:6px;height:56px;align-items:center;overflow-x:auto;max-width:100%;padding:0 12px}
@@ -1102,6 +1116,20 @@ button.zline:hover{background:var(--surf2)}
 .bigextra .note{color:var(--text2);font-size:15px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 html[data-theme="red"] .cards.big .card .bigsticky{background:var(--surf2);-webkit-backdrop-filter:none;backdrop-filter:none}
 /* Bild (noch) nicht auf dem Gerät */
+.misslist{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--text2)}
+/* Nach oben (ab 2.9.1): Knopf am Listenende + schwebender Pfeil unten links (rechts sitzen die „+“-Knöpfe) */
+.totop-end{display:flex;justify-content:center;margin:22px 0 6px}
+.totop-end.hidden{display:none}
+.totop-end .btn{min-height:56px;padding:0 26px;font-size:16px;font-weight:700}
+.totop-fab{position:fixed;z-index:34;left:calc(var(--sal) + 18px);bottom:calc(var(--sab) + 18px);width:60px;height:60px;border-radius:50%;
+  border:1px solid var(--line2);background:var(--surf3);color:var(--text);display:grid;place-items:center;box-shadow:var(--shadow);
+  opacity:0;transform:translateY(14px) scale(.9);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+.totop-fab.on{opacity:1;transform:none;pointer-events:auto}
+.totop-fab svg{width:26px;height:26px}
+.sheet{position:relative}
+.totop-fab.insheet{position:absolute;z-index:5;left:calc(var(--sal) + 14px);bottom:calc(var(--sab) + 14px);width:54px;height:54px}
+@media (max-width:520px){.totop-fab:not(.insheet){left:calc(var(--sal) + 12px);bottom:calc(var(--sab) + 10px);width:52px;height:52px}}
+html.kbopen .totop-fab{display:none}
 .nob{position:relative}
 .nob::after{content:"Bild fehlt";position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--muted);text-align:center;padding:4px}
 /* Schnellzugriff in der fixierten Werkzeugleiste */
@@ -1256,7 +1284,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.9.1';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -1701,6 +1729,7 @@ const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   checklist: '<path d="M4 6l2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3"/><path d="M12 7h9M12 14h9M12 21h9"/>',
   arrowL: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+  arrowU: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   flip: '<path d="M3 7h13a4 4 0 0 1 0 8H7"/><path d="M7 11l-4 4 4 4"/>',
   torch: '<path d="M8 2h8l-1 6H9z"/><path d="M9 8l1 14h4l1-14"/>',
@@ -2075,6 +2104,11 @@ const Repo = {
     // Eingangszeit auf DIESEM Gerät (ab 2.4.3, kein Feld in f/t → kein Merge-Zeitstempel). Sie entscheidet,
     // was ein „Nur Änderungen“-Paket weitergibt – auch Daten, die von einem anderen Gerät übernommen wurden.
     const rx = Date.now();
+    // Nachgeholte Bilddaten (ab 2.9.1): Kommt ein Bild erst nach seinem Datensatz an (Live-Abgleich unterbrochen, Paket von
+    // einem Gerät, dem das Bild selbst fehlte), bekommen die Datensätze, die es benutzen, eine neue Eingangszeit. Vorher
+    // ging das Bild im nächsten „Nur Änderungen“-Paket nicht mit – der Datensatz galt als längst weitergegeben – und fehlte
+    // auf allen weiteren Geräten dauerhaft. Nur rx ändert sich (kein Merge-Feld), der Inhalt bleibt unverändert.
+    if (!local && fulls.length) this._touchBlobUsers(new Set(fulls.map(f => f.id)), { shows, photos, house, cueimgs });
     const sets = [['shows', shows], ['entries', entries], ['photos', photos], ['runs', runs], ['house', house], ['cuelists', cuelists], ['cues', cues], ['cueimgs', cueimgs]];
     // Eigene Änderungen nur speichern, wenn andere Geräte sie auch annehmen (ab 2.8.3): Ein Text über Rec.MAX_STR Zeichen
     // ließ den ganzen Datensatz beim Empfänger still durchfallen. Fremde Daten wurden vorher schon geprüft (Rec.valid).
@@ -2108,6 +2142,17 @@ const Repo = {
     if (local) Sync.noteLocalChange();
     this.emit({ local, records: { shows, entries, photos, runs, house, cuelists, cues, cueimgs }, blobIds: fulls.map(f => f.id) });
     App.ensurePersist();
+  },
+  /** Datensätze, die eines der Bilder nb benutzen, in die Schreiblisten aufnehmen (Kopie, rx setzt _write) – ab 2.9.1 */
+  _touchBlobUsers(nb, lists) {
+    const add = (name, has) => {
+      const list = lists[name], ids = new Set(list.map(r => r.id));
+      for (const r of this[name].values()) if (!ids.has(r.id) && !(r.f && r.f.del) && has(r)) list.push(Object.assign({}, r));
+    };
+    add('photos', p => nb.has(p.b));
+    add('cueimgs', r => Cues.blobRefsOf([r]).some(b => nb.has(b)));
+    add('shows', s => Req.blobRefs([s], []).some(b => nb.has(b)));
+    add('house', h => Req.blobRefs([], [h]).some(b => nb.has(b)));
   },
   /** Neue Veranstaltung. extra (ab 2.9.0, Stückdaten aus dem Formular): {dauer, notiz, zustL…zustR, persons:[{darsteller, rolle}]}.
       Leere Textfelder werden NICHT geschrieben (nur „notiz“ wie bis 2.8.3); Personen landen als „rp:“ in derselben Transaktion. */
@@ -2510,17 +2555,30 @@ const Photo = {
      • zweiter Versuch über createImageBitmap, Zeitlimit, klare Meldung bei HEIF/HEIC (Samsung „Hocheffiziente Bilder“),
      • jeder Fehlschlag steht mit Dateiname, Typ und Größe im Protokoll (Diagnose). */
   _q: Promise.resolve(),
+  /* Ab 2.9.1: Die Bytes jeder ausgewählten Datei werden SOFORT gelesen (nicht erst, wenn sie in der Warteschlange dran ist).
+     Bei mehreren Fotos aus der Mediathek lag zwischen Auswahl und Verarbeitung teils viel Zeit; iPad/iPhone gaben spätere
+     Dateien dann nicht mehr heraus und das Foto fehlte. Höchstens SNAP_MAX Byte gleichzeitig im Speicher, der Rest wie bisher. */
+  SNAP_MAX: 160 << 20, _snapUsed: 0,
+  _busy: 0,
   fromFile(file) {
-    const p = this._q.then(() => this._fromFile(file));
+    const snap = this.snapshot(file); this._busy++;
+    const p = this._q.then(async () => { const s = await snap; try { return await this._fromFile(s.file, file); } finally { this._snapUsed -= s.bytes; this._busy--; } });
     this._q = p.catch(() => {});
     return p;
   },
-  async _fromFile(file) {
+  async snapshot(file) {
+    const size = file && file.size || 0;
+    if (!size || this._snapUsed + size > this.SNAP_MAX || !file.arrayBuffer) return { file, bytes: 0 };
+    this._snapUsed += size;
+    try { const buf = await file.arrayBuffer(); return { file: new File([buf], file.name || 'foto', { type: file.type || '' }), bytes: size }; }
+    catch (e) { this._snapUsed -= size; return { file, bytes: 0 }; }       // nicht lesbar: später nochmal versuchen (dort mit Meldung)
+  },
+  async _fromFile(file, orig = file) {
     let src;
     try { src = await this.decode(file); }
-    catch (err) { this.logFail(file, err); throw err; }
+    catch (err) { this.logFail(orig, err); err.fileName = orig && orig.name; throw err; }
     try { return await this.fromDrawable(src.el, src.w, src.h); }
-    catch (err) { this.logFail(file, err); throw err; }
+    catch (err) { this.logFail(orig, err); err.fileName = orig && orig.name; throw err; }
     finally { src.close(); }
   },
   logFail(file, err) {
@@ -2568,10 +2626,24 @@ const Photo = {
       img.src = url;
     });
   },
-  /** Fehlermeldung zu einem Foto: HEIF als Dialog (einmal je Sitzung), sonst Toast */
+  /** Fehlermeldung zu einem Foto (ab 2.9.1): gesammelt als Dialog, der stehen bleibt, bis er bestätigt wird – vorher ein
+      Hinweis für 7 Sekunden, den man bei mehreren Fotos leicht übersah („Foto fehlt danach“). Sofort zusätzlich ein Toast.
+      Ist gerade die Kamera/Bildansicht offen, erscheint der Dialog erst danach (er läge sonst darunter). */
+  _fails: [], _failT: 0,
   report(err) {
-    if (err && err.heic) { if (this._heicShown) { Ui.toast('Foto im HEIF-Format – nicht übernommen', 'err'); return; } this._heicShown = true; Ui.dialog({ title: 'Foto kann nicht gelesen werden', message: err.message }); return; }
-    Ui.toast('Foto konnte nicht verarbeitet werden: ' + (err && err.message || err), 'err', { ms: 7000 });
+    const name = err && err.fileName ? `„${err.fileName}“: ` : '';
+    this._fails.push({ name, msg: err && err.message || String(err), heic: !!(err && err.heic) });
+    Ui.toast(`Foto nicht übernommen${err && err.fileName ? ' (' + err.fileName + ')' : ''}`, 'err', { ms: 6000 });
+    clearTimeout(this._failT); this._failT = setTimeout(() => this._flushFails(), 300);
+  },
+  /** ein Dialog je Auswahl: erst, wenn alle Fotos der Auswahl verarbeitet sind und keine Kamera/Bildansicht offen ist */
+  _flushFails() {
+    if (!this._fails.length) return;
+    if (this._busy > 0 || document.querySelector('.cam, .lbx, .ann')) { this._failT = setTimeout(() => this._flushFails(), 400); return; }
+    const list = this._fails.splice(0), n = list.length, heic = list.filter(x => x.heic);
+    const lines = list.filter(x => !x.heic).map(x => `• ${x.name}${x.msg}`);
+    if (heic.length) lines.push(`• ${heic.length === 1 ? heic[0].name + 'HEIF/HEIC-Format' : heic.length + ' Fotos im Format HEIF/HEIC'}\n\n${this.HEIC_MSG}`);
+    Ui.dialog({ title: heic.length === n ? 'Foto kann nicht gelesen werden' : n === 1 ? 'Ein Foto wurde nicht übernommen' : `${n} Fotos wurden nicht übernommen`, message: lines.join('\n') + '\n\nDie übrigen Fotos sind da. Details stehen unter Abgleich → Diagnose → Protokoll.' });
   },
   /** Zeichenbare Quelle (Image, Video, Canvas) mittig quadratisch zuschneiden */
   async fromDrawable(src, w, h) {
@@ -2724,19 +2796,59 @@ const Camera = {
       const finish = () => { if (done) return; done = true; window.removeEventListener('focus', onFocus); inp.remove(); resolve(); };
       inp.addEventListener('change', () => { [...inp.files].forEach(f => opts.onShot(Photo.fromFile(f), opts.kat || 'A')); finish(); });
       inp.addEventListener('cancel', finish);
-      // ältere Browser kennen kein „cancel“: nach Rückkehr ohne Foto beenden
+      // ältere Browser kennen kein „cancel“: nach Rückkehr ohne Foto beenden. Wer „cancel“ kennt, wartet darauf (ab 2.9.1) –
+      // sonst konnte ein langsam geliefertes Foto (iCloud) nach 1,5 s schon verworfen sein
       const onFocus = () => setTimeout(() => { if (!inp.files || !inp.files.length) finish(); }, 1500);
-      setTimeout(() => window.addEventListener('focus', onFocus), 500);
+      if (!('oncancel' in inp)) setTimeout(() => window.addEventListener('focus', onFocus), 500);
       inp.click();
     });
   },
-  /** opts: {kat, startIndex, title, onShot(promise, kat), allowKatSwitch} → Promise(void) beim Schließen */
+  /** Kleines Sofort-Vorschaubild aus dem Aufnahme-Canvas (für Leiste und Flug-Animation), ab 2.9.1 */
+  snapUrl(c, px = 160) {
+    try { const t = document.createElement('canvas'); t.width = t.height = px; t.getContext('2d').drawImage(c, 0, 0, px, px); const u = t.toDataURL('image/jpeg', 0.6); t.width = t.height = 0; return u; }
+    catch (e) { return ''; }
+  },
+  /** Rückmeldung beim Auslösen (ab 2.9.1). Vorher im dunklen Saal nur ein schwacher Rand für 0,3 s – auf iPad/iPhone ohne
+      Vibration kaum zu merken, mit „Bewegung reduzieren“ gar nicht. Jetzt: Verschluss (dunkel, blendet nicht), das Bild fliegt
+      in die Leiste, der Auslöser gibt nach, der Zähler springt. Mit „Bewegung reduzieren“: kräftiger Rahmen ohne Bewegung. */
+  shotFx(root, vf, snap, target) {
+    const still = !ToTop.smooth();
+    const sh = root.querySelector('.shutter, .cshut');
+    if (sh) { sh.classList.add('press'); setTimeout(() => sh.classList.remove('press'), 140); }
+    const hl = vf.querySelector('.hintlbl'); if (hl && !still) { hl.classList.remove('pop'); void hl.offsetWidth; hl.classList.add('pop'); }
+    if (still) { vf.classList.add('shotok'); clearTimeout(vf._okT); vf._okT = setTimeout(() => vf.classList.remove('shotok'), 450); return; }
+    let shut = vf.querySelector('.shut'); if (!shut) { shut = document.createElement('div'); shut.className = 'shut'; vf.appendChild(shut); }
+    shut.classList.remove('go'); void shut.offsetWidth; shut.classList.add('go');
+    if (!snap || !vf.animate) return;
+    const a = vf.getBoundingClientRect(); if (!a.width) return;
+    const im = new Image(); im.className = 'flyshot'; im.alt = ''; im.src = snap;
+    const vid = vf.querySelector('video'); const flt = vid ? getComputedStyle(vid).filter : ''; if (flt && flt !== 'none') im.style.filter = flt;
+    Object.assign(im.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+    document.body.appendChild(im);
+    const t = target && target.isConnected ? target.getBoundingClientRect() : null;
+    const tx = t && t.width ? t.left + t.width / 2 : a.left + a.width / 2, ty = t && t.width ? t.top + t.height / 2 : a.bottom + 40;
+    const sc = t && t.width ? t.width / a.width : 0.12;
+    const dx = tx - (a.left + a.width / 2), dy = ty - (a.top + a.height / 2);
+    if (target) { target.style.visibility = 'hidden'; }
+    const an = im.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
+      { transform: 'translate(0,0) scale(.92)', opacity: 1, offset: 0.18 },
+      { transform: `translate(${dx}px,${dy}px) scale(${sc})`, opacity: 0.9, offset: 1 }
+    ], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    const done = () => { im.remove(); if (target) { target.style.visibility = ''; target.classList.remove('new'); void target.offsetWidth; target.classList.add('new'); } };
+    an.onfinish = done; an.oncancel = done;
+    setTimeout(() => { if (im.isConnected) done(); }, 1200);
+  },
+  /** opts: {kat, startIndex, title, onShot(promise, kat), allowKatSwitch, single} → Promise(void) beim Schließen */
   open(opts) {
     if (Settings.v.camMode === 'system' && !opts.forceApp) return this.openSystem(opts);
     return new Promise(resolve => {
       const abt = DEPT[opts.abt] ? opts.abt : 'L', D = DEPT[abt];
       const canSwitch = opts.allowKatSwitch && D.photoKats.length > 1;     // Bühne: nur Aufbau, kein Umschalter
-      let kat = D.photoKats.includes(opts.kat) ? opts.kat : 'A', count = 0, torch = false, devices = [], curId = Settings.v.cameraId || '';
+      let kat = D.photoKats.includes(opts.kat) ? opts.kat : 'A', count = 0, torch = false, devices = [], curId = Settings.v.cameraId || '', closed = false;
+      // single (ab 2.9.1): genau ein Foto (Requisite-Einzelfoto, „Ersetzen“). Vorher behielt der Aufrufer bei Serienaufnahme
+      // oder mehreren Mediathek-Fotos nur eines – die anderen verschwanden ohne Hinweis.
+      const single = !!opts.single;
       const el = document.createElement('div');
       el.className = 'cam'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Kamera'); el.dataset.abt = abt;
       el.innerHTML = `
@@ -2760,7 +2872,7 @@ const Camera = {
           </div>
         </div>
         <div class="strip" aria-label="Aufgenommene Fotos"></div>
-        <input type="file" accept="image/*" multiple class="hidden">
+        <input type="file" accept="image/*" ${single ? '' : 'multiple'} class="hidden">
         <input type="file" accept="image/*" capture="environment" class="hidden" data-sysin>`;
       const video = el.querySelector('video'), hint = el.querySelector('.hintlbl'), strip = el.querySelector('.strip');
       const msg = el.querySelector('.msg'), vf = el.querySelector('.vf'), fileIn = el.querySelector('input[type=file]');
@@ -2799,6 +2911,7 @@ const Camera = {
             curId = '';                                                     // gespeicherte Kamera gibt es nicht mehr → Rückkamera
             this.stream = await tryGet({ facingMode: { ideal: 'environment' } });
           }
+          if (closed) { stop(); return; }      // inzwischen geschlossen (z. B. nach der Mediathek) – Kamera nicht weiterlaufen lassen (ab 2.9.1)
           video.srcObject = this.stream; msg.classList.add('hidden'); vf.classList.remove('hidden');
           el.querySelector('.shutter').classList.remove('hidden');
           await video.play().catch(() => {});
@@ -2832,13 +2945,16 @@ const Camera = {
         msg.innerHTML = `<p>${Utils.esc(text)}</p><p><button class="tbtn done" data-a="file2">${I('camera')} System-Kamera / Mediathek</button></p>`;
         el.querySelector('.shutter').classList.add('hidden');
       };
-      const addThumb = (p, k) => {
+      const addThumb = (p, k, snap = '') => {
         const im = document.createElement('img'); im.alt = ''; im.dataset.k = k; im.style.borderColor = katHex(abt, k);
+        if (snap) im.src = snap;                  // sofort sichtbar (ab 2.9.1), das fertige Vorschaubild ersetzt es
         strip.appendChild(im); strip.scrollLeft = strip.scrollWidth;
         p.then(r => { im.src = Thumbs.local(r.thumb); }).catch(() => im.remove());
+        return im;
       };
+      let closing = false;
       const shoot = () => {
-        if (!video.videoWidth) return;
+        if (!video.videoWidth || closed || closing) return;
         const w = video.videoWidth, h = video.videoHeight, s = Math.min(w, h);
         const c = document.createElement('canvas'); const size = Math.min(s, Settings.v.maxPx);
         c.width = c.height = size;
@@ -2846,16 +2962,20 @@ const Camera = {
         // Rückmeldung beim Auslösen: im hellen Modus kurz weiß, sonst (dunkler Saal, Rotlicht) nur ein dezenter Rand (ab 2.8.3)
         const flash = el.querySelector('.flash'); flash.classList.remove('go'); vf.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); vf.classList.add('go');
         if (navigator.vibrate) navigator.vibrate(15);
+        const snap = Camera.snapUrl(c);
         const p = Photo.fromCanvas(c).finally(() => { c.width = c.height = 0; });
-        opts.onShot(p, kat); addThumb(p, kat); count++; setHint();
-        if (!Settings.v.burst) close();
+        opts.onShot(p, kat); const th = addThumb(p, kat, snap); count++; setHint();
+        if (!Settings.v.burst || single) { closing = true; setTimeout(close, ToTop.smooth() ? 260 : 120); Camera.shotFx(el, vf, '', null); return; }   // kurz zeigen, dann zu
+        Camera.shotFx(el, vf, snap, th);
       };
       const fromFiles = files => {
-        [...files].forEach(f => { const p = Photo.fromFile(f); opts.onShot(p, kat); addThumb(p, kat); count++; });
-        setHint(); if (!Settings.v.burst || !this.stream) close();
+        let list = [...files];
+        if (single && list.length > 1) { Ui.toast(`Hier passt nur ein Foto – das erste von ${list.length} wurde übernommen.`, 'warn', { ms: 6000 }); list = list.slice(0, 1); }
+        list.forEach(f => { const p = Photo.fromFile(f); opts.onShot(p, kat); addThumb(p, kat); count++; });
+        setHint(); if (!Settings.v.burst || !this.stream || single) close();
       };
       let layer;
-      const close = () => { stop(); document.removeEventListener('visibilitychange', vis); layer && layer.close(); resolve(); };
+      const close = () => { closed = true; stop(); document.removeEventListener('visibilitychange', vis); layer && layer.close(); resolve(); };
       const vis = () => { if (document.hidden) stop(); else if (!this.stream && !vf.classList.contains('hidden')) start(); };
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -2869,8 +2989,8 @@ const Camera = {
         }
         if (a === 'close' || a === 'done') close();
         else if (a === 'shot') shoot();
-        else if (a === 'file' || a === 'file2') { fileIn.value = ''; fileIn.click(); }
-        else if (a === 'sys') { sysIn.value = ''; sysIn.click(); }
+        else if (a === 'file' || a === 'file2') pick(fileIn);
+        else if (a === 'sys') pick(sysIn);
         else if (a === 'flip') {
           if (devices.length > 1) { const i = devices.findIndex(d => d.deviceId === curId); curId = devices[(i + 1) % devices.length].deviceId; }
           start();
@@ -2881,12 +3001,18 @@ const Camera = {
           tr && tr.applyConstraints({ advanced: [{ torch }] }).catch(() => Ui.toast('Taschenlampe nicht verfügbar', 'warn'));
         }
       });
-      fileIn.addEventListener('change', () => fileIn.files.length && fromFiles(fileIn.files));
       const sysIn = el.querySelector('[data-sysin]');
-      sysIn.addEventListener('change', () => { if (sysIn.files.length) { const keep = Settings.v.burst; fromFiles(sysIn.files); if (keep && this.stream) setHint(); } });
+      // Jede Auswahl über ein frisches Eingabefeld (ab 2.9.1): Das alte wurde vorher geleert („value = ''“), während seine
+      // Fotos noch nacheinander gelesen wurden – iPad/iPhone geben die Dateien dann teils nicht mehr heraus („Foto fehlt“).
+      const pick = tpl => {
+        const inp = tpl.cloneNode(); inp.removeAttribute('data-sysin');
+        inp.addEventListener('change', () => { if (inp.files && inp.files.length) fromFiles(inp.files); });
+        el.appendChild(inp); inp.click();
+      };
+      [fileIn, sysIn].forEach(x => x.addEventListener('change', () => { if (x.files && x.files.length) fromFiles(x.files); }));
       el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { if (e.target.tagName !== 'BUTTON') { e.preventDefault(); shoot(); } } });
       document.addEventListener('visibilitychange', vis);
-      layer = Ui.layer(el, { onBack: () => { stop(); document.removeEventListener('visibilitychange', vis); resolve(); return true; } });
+      layer = Ui.layer(el, { onBack: () => { closed = true; stop(); document.removeEventListener('visibilitychange', vis); resolve(); return true; } });
       this._switched = false;
       setHint(); start();
       el.querySelector('.shutter').focus();
@@ -4561,9 +4687,25 @@ const Sync = {
     for (const m of [Repo.shows, Repo.entries, Repo.photos, Repo.runs, Repo.house, Repo.cuelists, Repo.cues, Repo.cueimgs]) for (const r of m.values()) if ((r.rx || r.mod) > since) n++;
     return n;
   },
+  /** Anzahl der Fotos, deren Bilddaten auf diesem Gerät fehlen (ab 2.9.1, zwischengespeichert – die Pille ist synchron) */
+  missingN: 0,
+  refreshMissing: Utils.debounce(async function () {
+    try {
+      // nur, was man sieht: Fotos im Papierkorb (gelöschte Veranstaltung/Eintrag) zählen nicht – sie werden trotzdem angefragt
+      const ms = new Set(await Repo.missingBlobs()), hidden = new Set();
+      for (const p of Repo.photos.values()) if (!p.f.del && ms.has(p.b) && (!Repo.show(p.showId) || !Repo.entry(p.f.entryId))) hidden.add(p.b);
+      for (const p of Repo.photos.values()) if (!p.f.del && ms.has(p.b) && Repo.show(p.showId) && Repo.entry(p.f.entryId)) hidden.delete(p.b);
+      const n = ms.size - hidden.size;
+      if (n !== Sync.missingN) { Sync.missingN = n; Sync.changed(); }
+    } catch (e) { /* egal */ }
+  }, 400),
+  missLabel(n) { return n === 1 ? '1 Bild fehlt' : `${n} Bilder fehlen`; },
   status() {
     if (this.peer && this.peer.open) return { state: 'live', label: 'Live', text: `Live verbunden mit ${this.peer.peerName || 'Gerät'}` };
     if (this.state.lastError) return { state: 'error', label: 'Fehler', text: this.state.lastError };
+    // Fehlende Bilder (ab 2.9.1) nicht als „Synchron“ ausgeben: Vorher sah ein Gerät nach einem unterbrochenen
+    // Live-Abgleich synchron aus, obwohl Fotos nur als „Bild fehlt“ da waren
+    if (this.missingN) return { state: 'pending', label: this.missLabel(this.missingN), text: `${this.missLabel(this.missingN)} auf diesem Gerät – live mit dem Gerät abgleichen, auf dem die Fotos aufgenommen wurden (Details: Abgleich → Diagnose)` };
     const n = this.pending();
     if (!this.state.lastSyncAt) return { state: 'pending', label: n ? `${n} offen` : 'Nie', text: 'Noch nie mit einem anderen Gerät abgeglichen' };
     if (n) return { state: 'pending', label: `${n} offen`, text: `${n} Änderungen seit dem letzten Abgleich (${Utils.fmtAgo(this.state.lastSyncAt)})` };
@@ -4648,20 +4790,20 @@ const Sync = {
     const head = { format: 'lichtdoku', type, formatVersion: fv, appVersion: APP_VERSION, deviceId: this.deviceId, deviceName: this.deviceName(), createdAt: Date.now(), since, showIds, depts, ...recs, blobs: [] };
     const json = JSON.stringify(head);
     const parts = [json.slice(0, -2)];
-    let n = 0;
+    let n = 0, miss = 0;
     if (withBlobs) {
       const withR = !depts || depts.includes('R');
       const ids = [...new Set(recs.photos.filter(p => !p.f.del).map(p => p.b).concat(withR ? Req.blobRefs(recs.shows.filter(s => !s.f.del), recs.house) : [], Cues.blobRefsOf(recs.cueimgs)))];
       for (const id of ids) {
         const full = await Repo.full(id), thumb = await Repo.thumb(id);
-        if (!full) continue;
+        if (!full) { miss++; continue; }          // fehlt auf diesem Gerät selbst (ab 2.9.1 gezählt und gemeldet)
         parts.push((n ? ',' : '') + JSON.stringify({ id, full: Utils.bufToB64(full), thumb: thumb ? Utils.bufToB64(thumb) : null }));
         n++; onProgress && onProgress(n, ids.length);
         if (n % 10 === 0) await Utils.frame();
       }
     }
     parts.push(']}');
-    return { blob: new Blob(parts, { type: 'application/json' }), counts: { shows: recs.shows.length, entries: recs.entries.length, photos: recs.photos.length, runs: recs.runs.length, house: recs.house.length, cues: recs.cues.length, cueimgs: recs.cueimgs.length, blobs: n }, formatVersion: fv };
+    return { blob: new Blob(parts, { type: 'application/json' }), counts: { shows: recs.shows.length, entries: recs.entries.length, photos: recs.photos.length, runs: recs.runs.length, house: recs.house.length, cues: recs.cues.length, cueimgs: recs.cueimgs.length, blobs: n, missing: miss }, formatVersion: fv };
   },
   async importPackage(file, onProgress) {
     let data;
@@ -4808,10 +4950,11 @@ const FileAdapter = {
     const { blob, counts } = await Sync.buildPackage({ type: 'sync', since, showIds, depts: allDepts ? null : App.deviceDepts() }, onProgress);
     const name = `DokuVT_Sync_${Utils.safeName(Sync.deviceName())}_${Utils.stamp()}.ldsync.json`;
     if (onReady) onReady();                       // Fortschrittsanzeige schließen, bevor der Dialog erscheint
-    const res = await Utils.offerFile(blob, name, 'Sync-Paket ist fertig', `${counts.entries} Einträge, ${counts.blobs} Bilder`);
+    const fehlt = counts.missing ? ` – ${Sync.missLabel(counts.missing)} auf diesem Gerät, nicht im Paket` : '';
+    const res = await Utils.offerFile(blob, name, 'Sync-Paket ist fertig', `${counts.entries} Einträge, ${counts.blobs} Bilder${fehlt}`);
     if (res !== 'abort') {
       Sync.state.lastPackageAt = t0;
-      await Sync.markSynced(`Sync-Paket erstellt (${full ? 'komplett' : 'Änderungen'}, ${allDepts ? 'alle Abteilungen' : Sync.deptLabel()}): ${counts.entries} Einträge, ${counts.blobs} Bilder`);
+      await Sync.markSynced(`Sync-Paket erstellt (${full ? 'komplett' : 'Änderungen'}, ${allDepts ? 'alle Abteilungen' : Sync.deptLabel()}): ${counts.entries} Einträge, ${counts.blobs} Bilder${fehlt}`);
     }
     return { res, counts, size: blob.size };
   },
@@ -4843,6 +4986,8 @@ class PeerSession {
     this.pc = new RTCPeerConnection({ iceServers: [] });
     this.dc = null; this.open = false; this.peerName = ''; this.peerId = '';
     this.frag = new Map(); this.need = new Set(); this.gotMeta = false; this.unsub = null; this.onstate = () => {};
+    this.lack = new Set();            // Bilder, die auch die Gegenstelle nicht hat (ab 2.9.1)
+    this._q = Promise.resolve();      // Nachrichten nacheinander verarbeiten (ab 2.9.1)
     this.stats = { recv: 0, sent: 0 };
     // Diagnose: Ablauf, eigene und fremde Verbindungsangebote, Verbindungsversuche
     this.t0 = Date.now(); this.events = []; this.localSdp = ''; this.remoteSdp = ''; this.pairs = null; this.role = '';
@@ -4916,6 +5061,10 @@ class PeerSession {
   _fail(msg) { Sync.log(msg, 'error'); this.onstate('error', msg); this.close(); }
   _closed() {
     if (this.closedOnce) return; this.closedOnce = true;
+    // Abbruch mitten in der Bildübertragung (Display aus, App gewechselt, WLAN weg) – ab 2.9.1 im Protokoll; die Pille
+    // zeigt „… Bilder fehlen“, beim nächsten Abgleich werden sie automatisch angefragt
+    if (this.need.size) Sync.log(`Verbindung mit ${this.peerName || 'dem Gerät'} getrennt, bevor alle Bilder da waren (${Sync.missLabel(this.need.size)}). Beim nächsten Abgleich werden sie nachgeholt.`, 'info');
+    Sync.refreshMissing();
     this.open = false; if (this.unsub) this.unsub(); if (Sync.peer === this) Sync.peer = null;
     Sync.changed(); this.onstate('closed');
   }
@@ -4979,13 +5128,16 @@ class PeerSession {
   }
   _recv(data) {
     if (typeof data !== 'string') return;
-    if (data[0] === 'M') { this._handle(JSON.parse(data.slice(1))); return; }
+    if (data[0] === 'M') { this._enqueue(JSON.parse(data.slice(1))); return; }
     const m = /^C([a-z0-9]+):(\d+):(\d+):/.exec(data); if (!m) return;
     const [, id, i, n] = m; let f = this.frag.get(id);
     if (!f) { f = { parts: new Array(+n), got: 0 }; this.frag.set(id, f); }
     f.parts[+i] = data.slice(m[0].length); f.got++;
-    if (f.got === +n) { this.frag.delete(id); this._handle(JSON.parse(f.parts.join(''))); }
+    if (f.got === +n) { this.frag.delete(id); this._enqueue(JSON.parse(f.parts.join(''))); }
   }
+  /** Nachrichten strikt nacheinander verarbeiten (ab 2.9.1). Vorher liefen „delta“, „blob“ und „meta“ gleichzeitig:
+      Kam ein Bild an, während die Liste der fehlenden Bilder noch berechnet wurde, war die Buchführung durcheinander. */
+  _enqueue(msg) { this._q = this._q.then(() => this._handle(msg)).catch(e => console.error(e)); }
   async _handle(msg) {
     this.stats.recv++;
     try {
@@ -5017,7 +5169,8 @@ class PeerSession {
           }
           break;
         case 'blob':
-          if (msg.full) await Repo.applyRemote({}, [{ id: msg.id, full: Utils.b64ToBuf(msg.full), thumb: msg.thumb ? Utils.b64ToBuf(msg.thumb) : null }]);
+          if (msg.full) { await Repo.applyRemote({}, [{ id: msg.id, full: Utils.b64ToBuf(msg.full), thumb: msg.thumb ? Utils.b64ToBuf(msg.thumb) : null }]); this.lack.delete(msg.id); }
+          else this.lack.add(msg.id);     // die Gegenstelle hat das Bild selbst nicht (ab 2.9.1 gemerkt und gemeldet statt still „fertig“)
           this.need.delete(msg.id);
           if (this.needTotal) this.onstate('progress', `Bilder: ${this.needTotal - this.need.size} / ${this.needTotal}`, (this.needTotal - this.need.size) / this.needTotal);
           await this._maybeDone();
@@ -5039,6 +5192,11 @@ class PeerSession {
     }
   }
   async _maybeDone() {
+    if (this.gotMeta && this.need.size === 0 && this.lack.size && !this._lackLogged) {
+      this._lackLogged = true;
+      await Sync.log(`${Sync.missLabel(this.lack.size)} auch auf ${this.peerName || 'der Gegenstelle'} – diese Fotos bitte mit dem Gerät abgleichen, auf dem sie aufgenommen wurden`);
+    }
+    Sync.refreshMissing();
     if (this.gotMeta && this.need.size === 0 && !this.initialDone) {
       this.initialDone = true;
       await Sync.markSynced(`Abgleich mit ${this.peerName} abgeschlossen`);
@@ -5058,6 +5216,7 @@ class PeerSession {
     if ((this.depts || App.deviceDepts()).includes('R')) Req.blobRefs(recs.shows, recs.house || []).forEach(b => okBlobs.add(b));
     for (const id of (ev.blobIds || []).filter(b => okBlobs.has(b))) {
       const full = await Repo.full(id), thumb = await Repo.thumb(id);
+      if (!full) continue;          // gerade wieder entfernt – fragt die Gegenstelle danach, antwortet „need“
       await this.send({ t: 'blob', id, full: Utils.bufToB64(full), thumb: thumb ? Utils.bufToB64(thumb) : null });
     }
     Sync.state.lastSyncAt = Date.now(); await Sync.save();
@@ -5178,6 +5337,7 @@ const Ui = {
       <div class="sheet-b"></div><div class="sheet-f hidden"></div></div>`;
     const sh = scrim.querySelector('.sheet');
     scrim.addEventListener('click', e => { if (e.target === scrim && !full) history.back(); if (e.target.closest('[data-close]')) history.back(); });
+    ToTop.sheet(sh);
     const L = this.layer(scrim, { onBack });
     return { el: sh, scrim, body: sh.querySelector('.sheet-b'), foot: sh.querySelector('.sheet-f'), head: sh.querySelector('.sheet-h'), close: L.close, layer: L };
   }
@@ -5740,7 +5900,8 @@ const Editor = {
       const sec = form.querySelector(`.pk[data-k="${k}"]`);
       sec.querySelector('h3').textContent = ''; sec.querySelector('.n').textContent = `${n} Foto${n === 1 ? '' : 's'}`;
     };
-    const addPending = (promise, k, at = null) => {
+    /** orig (ab 2.9.1): das Foto, das ersetzt wird – schlägt das neue fehl, kommt es an seinen Platz zurück */
+    const addPending = (promise, k, at = null, orig = null) => {
       if (!D.photoKats.includes(k)) k = 'A';
       const s = { pending: true }; pending++; updateSave();
       if (at != null) slots[k].splice(at, 0, s); else slots[k].push(s);
@@ -5749,8 +5910,9 @@ const Editor = {
         Object.assign(s, r, { pending: false, thumbUrl: Thumbs.local(r.thumb) });
         if (s.el) { s.el.querySelector('img').src = s.thumbUrl; const bz = s.el.querySelector('.busy'); bz && bz.remove(); }
       }).catch(err => {
-        const kk = slots.A.includes(s) ? 'A' : 'E';
-        slots[kk].splice(slots[kk].indexOf(s), 1); renderGrid(kk);
+        // ab 2.9.1: nur entfernen, wenn der Platz noch da ist (vorher löschte splice(-1) das letzte Foto der Liste)
+        const kk = slots.A.includes(s) ? 'A' : slots.E.includes(s) ? 'E' : null;
+        if (kk) { const i = slots[kk].indexOf(s); if (orig) slots[kk].splice(i, 1, orig); else slots[kk].splice(i, 1); renderGrid(kk); }
         Photo.report(err);
       }).finally(() => { pending--; updateSave(); });
     };
@@ -5787,8 +5949,9 @@ const Editor = {
       else if (v === 'del') { list.splice(i, 1); renderGrid(k); }
       else if (v === 'rep') {
         let got = null;
-        await Camera.open({ abt: A, kat: k, startIndex: i, title: `Foto ${i + 1} ersetzen`, onShot: p => { if (!got) { got = p; } }, allowKatSwitch: false });
-        if (got) { list.splice(i, 1); addPending(got, k, i); }
+        await Camera.open({ abt: A, kat: k, startIndex: i, title: `Foto ${i + 1} ersetzen`, onShot: p => { if (!got) { got = p; } }, allowKatSwitch: false, single: true });
+        // das alte Foto bleibt, bis das neue fertig ist (ab 2.9.1) – vorher war es weg, wenn das neue nicht lesbar war
+        if (got) { const at = list.indexOf(s); if (at >= 0) { list.splice(at, 1); addPending(got, k, at, s); } }
       } else if (v === 'ann') {
         const buf = s.full || await Repo.full(s.b);
         if (!buf) { Ui.toast('Bilddaten fehlen auf diesem Gerät', 'err'); return; }
@@ -6998,7 +7161,7 @@ const Req = {
   /** ein Foto aufnehmen (Kamera oder Mediathek) → verarbeitetes Foto oder null */
   async takePhoto(title) {
     let got = null;
-    await Camera.open({ abt: 'R', kat: 'A', startIndex: 0, title, allowKatSwitch: false, onShot: p => { got = p; } });
+    await Camera.open({ abt: 'R', kat: 'A', startIndex: 0, title, allowKatSwitch: false, single: true, onShot: p => { if (!got) got = p; } });
     await Ui.afterBack();
     if (!got) return null;
     try { return await got; } catch (e) { Photo.report(e); return null; }
@@ -8519,28 +8682,34 @@ const CueCam = {
         const th = addThumb(label);
         CueCam.queue.push({ c, listId, cueId: cid, rec, ord, after: (ok, p) => {
           pendBy.set(cid, Math.max(0, (pendBy.get(cid) || 1) - 1));
-          if (ok) { done++; if (!closed) { const u = Thumbs.local(p.thumb); urls.push(u); const im = document.createElement('img'); im.alt = ''; im.src = u; th.prepend(im); } }
+          if (ok) { done++; if (!closed) { const u = Thumbs.local(p.thumb); urls.push(u); const old = th.querySelector('img.snap'); const im = old || document.createElement('img'); im.alt = ''; im.src = u; im.classList.remove('snap'); if (!old) th.prepend(im); } }
           else { failed++; th.classList.add('err'); }
           upd();
           if (closed && !CueCam.queue.length) Ui.toast(failed ? `${failed} Cue-Foto(s) konnten nicht gespeichert werden` : `${done} Cue-Fotos gespeichert`, failed ? 'err' : '');
         } });
         vf.classList.remove('go'); void vf.offsetWidth; vf.classList.add('go');      // dezentes Zeichen statt weißem Blitz
+        // ab 2.9.1: Verschluss + Bild fliegt in die Leiste (sofort sichtbar, bevor es gespeichert ist)
+        const snap = Camera.snapUrl(c, 120);
+        if (snap && !th.querySelector('img')) { const im0 = document.createElement('img'); im0.alt = ''; im0.src = snap; im0.className = 'snap'; th.prepend(im0); }
+        Camera.shotFx(el, vf, snap, th);
         if (navigator.vibrate) navigator.vibrate(15);
         upd(); CueCam.pump();
       };
       /* ---- Fotos aus der Mediathek (Kamera nicht verfügbar) ---- */
       const fromFiles = async files => {
-        for (const f of files) {
+        const snaps = files.map(f => Photo.snapshot(f));      // Bytes sofort sichern (ab 2.9.1, wie bei den Doku-Fotos)
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i], sn = await snaps[i];
           let src = null;
           try {
-            src = await Photo.decode(f);           // wie bei den Doku-Fotos (ab 2.8.1): kein Hängen, HEIF-Hinweis
+            src = await Photo.decode(sn.file);      // wie bei den Doku-Fotos (ab 2.8.1): kein Hängen, HEIF-Hinweis
             const { w, h } = src, s = Math.min(w, h), size = Math.min(s, CUE_PX);
             const c = document.createElement('canvas'); c.width = c.height = size;
             const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);       // transparente PNG auf Weiß (ab 2.8.3)
             g.drawImage(src.el, (w - s) / 2, (h - s) / 2, s, s, 0, 0, size, size);
             shoot(false, c);
-          } catch (e) { Photo.logFail(f, e); Photo.report(e); }
-          finally { if (src) src.close(); }
+          } catch (e) { Photo.logFail(f, e); e.fileName = f.name; Photo.report(e); }
+          finally { if (src) src.close(); Photo._snapUsed -= sn.bytes; }
         }
       };
 
@@ -9371,7 +9540,17 @@ const DiagView = {
           ${Repo.house.size || App.deviceDepts().includes('R') ? `<dt>Haus-Daten</dt><dd>${Repo.house.size} Datensatz${Repo.house.size === 1 ? '' : 'e'}${Repo.house.get('requisite') ? ` · ${Req.houseOrts().length} Haus-Orte, ${Req.vorlagen().length} Vorlagen · Stand ${Utils.fmtDate(Repo.house.get('requisite').mod)}` : ''}</dd>` : ''}
           ${(() => { const big = Repo.liveShows().filter(x => Object.keys(x.f).length >= 1500); return big.length ? `<dt>Hinweis</dt><dd style="color:var(--edit)">${big.map(x => { const n = Object.keys(x.f).length;
             return `„${Utils.esc(x.f.titel)}“: ${n} Felder${n >= Rec.MAX_FIELDS_OLD ? ` – Geräte mit Doku VT 2.8.2 oder älter nehmen diese Veranstaltung nicht mehr an (ab 2.8.3 bis ${Rec.MAX_FIELDS})` : ` (Geräte mit 2.8.2 oder älter nehmen höchstens ${Rec.MAX_FIELDS_OLD} an)`}`; }).join('<br>')}</dd>` : ''; })()}
-          <dt>Fehlende Bilder</dt><dd>${missing.length}${missing.length ? ' – bitte vollständiges Paket/Live-Abgleich' : ''}</dd>
+          <dt>Fehlende Bilder</dt><dd>${missing.length}${missing.length ? ' – live mit dem Gerät abgleichen, auf dem sie aufgenommen wurden, oder dort ein komplettes Paket erstellen' : ''}${(() => {
+            // wo fehlen sie? (ab 2.9.1) – Veranstaltung und Eintrag, höchstens 12
+            if (!missing.length) return ''; const ms = new Set(missing), seen = new Set(), out = [];
+            for (const ph of Repo.photos.values()) {
+              if (ph.f.del || !ms.has(ph.b)) continue; const en = Repo.entry(ph.f.entryId), sh0 = Repo.show(ph.showId); if (!en || !sh0) continue;
+              const k = en.id + ph.f.kat; if (seen.has(k)) continue; seen.add(k);
+              const D = DEPT[abtOf(en)]; out.push(`${sh0.f.titel} · ${D.short} ${D.key === 'R' ? (en.f.was || 'Gegenstand') : D.mainLabel + ' ' + (mainVal(en) || '–')}`);
+            }
+            const extra = missing.length - [...Repo.photos.values()].filter(ph => !ph.f.del && ms.has(ph.b)).length;
+            return out.length || extra > 0 ? `<ul class="misslist">${out.slice(0, 12).map(x => `<li>${Utils.esc(x)}</li>`).join('')}${out.length > 12 ? `<li>… und ${out.length - 12} weitere</li>` : ''}${extra > 0 ? `<li>${extra} Cue- bzw. Requisite-Fotos</li>` : ''}</ul>` : '';
+          })()}</dd>
           <dt>Offene Änderungen</dt><dd>${Sync.pending()}</dd><dt>Letzter Abgleich</dt><dd>${Utils.fmtDate(Sync.state.lastSyncAt)}</dd>
           <dt>Letztes Paket</dt><dd>${Utils.fmtDate(Sync.state.lastPackageAt)}</dd></dl></div>
         <div class="group"><h3>Abgleich-Wege (Adapter)</h3>${[...Sync.adapters.values()].map(a => `<div class="item"><span class="lb">${Utils.esc(a.name)}</span><span class="${a.available() ? '' : 'muted'}">${a.available() ? 'verfügbar' : 'nicht verfügbar'}</span></div>`).join('')}</div>
@@ -9631,6 +9810,72 @@ const Pwa = {
 };
 
 /* =====================================================================
+   ToTop – „Nach oben“ (ab 2.9.1): großer Knopf am Ende jeder langen Liste (Startseite, Kreise/Kanäle/Züge,
+   Requisite, Cue-Listen, Abgespielt) und ein schwebender Pfeil unten links, sobald man weiter als etwa einen
+   Bildschirm nach unten gescrollt hat. In langen Blättern (Checkliste, Einstellungen …) ebenfalls ein Pfeil.
+   Außerdem: Der Browser stellt beim Neuladen keine alte Scroll-Position mehr her – die App beginnt oben.
+   ===================================================================== */
+const ToTop = {
+  fab: null, _raf: 0,
+  init() {
+    try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { /* egal */ }
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'totop-fab'; b.setAttribute('aria-label', 'Nach oben'); b.title = 'Nach oben'; b.innerHTML = I('arrowU');
+    b.addEventListener('click', () => this.up());
+    document.body.appendChild(b); this.fab = b;
+    const upd = () => this.soon();
+    window.addEventListener('scroll', upd, { passive: true });
+    window.addEventListener('resize', upd);
+    const main = document.getElementById('main');
+    new MutationObserver(() => { this.ensureEnd(); upd(); }).observe(main, { childList: true });
+    if ('ResizeObserver' in window) new ResizeObserver(upd).observe(main);
+    main.addEventListener('click', e => { if (e.target.closest('[data-totop]')) { e.preventDefault(); e.stopPropagation(); this.up(); } }, true);
+    // Tastatur offen: Pfeil ausblenden (er läge sonst über dem Eingabefeld)
+    const kb = () => setTimeout(() => document.documentElement.classList.toggle('kbopen', Utils.isEditable(document.activeElement) && !document.activeElement.matches('[type=checkbox],[type=radio],[type=file]')), 0);
+    document.addEventListener('focusin', kb); document.addEventListener('focusout', kb);
+    this.ensureEnd(); upd();
+  },
+  smooth() { return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); },
+  up() { window.scrollTo({ top: 0, behavior: this.smooth() ? 'smooth' : 'auto' }); },
+  soon() { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.update(); }); },
+  /** Knopf ans Ende der Liste der aktuellen Ansicht setzen (bleibt beim Nachladen weiterer Karten am Ende) */
+  ensureEnd() {
+    const main = document.getElementById('main'); if (!main) return;
+    const host = main.querySelector('.listpane') || main.querySelector('.wrap'); if (!host) return;
+    let el = host.querySelector(':scope > .totop-end');
+    if (!el) {
+      el = document.createElement('div'); el.className = 'totop-end hidden';
+      el.innerHTML = `<button type="button" class="btn" data-totop aria-label="Nach oben – zum Anfang der Liste">${I('arrowU')} Nach oben</button>`;
+      host.appendChild(el);
+    } else if (el !== host.lastElementChild) host.appendChild(el);
+  },
+  update() {
+    const vh = window.innerHeight || 1, long = document.documentElement.scrollHeight > vh * 1.5;
+    this.ensureEnd();
+    const end = document.querySelector('#main .totop-end'); if (end) end.classList.toggle('hidden', !long);
+    if (this.fab) this.fab.classList.toggle('on', long && window.scrollY > vh * 0.9);
+  },
+  /** Pfeil in einem Blatt (Ui.sheet) – nicht in Editoren (dort liegen Eingabefelder und Fotos unten links) */
+  sheet(sh) {
+    const body = sh.querySelector('.sheet-b'), foot = sh.querySelector('.sheet-f'); if (!body) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'totop-fab insheet'; b.setAttribute('aria-label', 'Nach oben'); b.title = 'Nach oben'; b.innerHTML = I('arrowU');
+    b.addEventListener('click', () => body.scrollTo({ top: 0, behavior: this.smooth() ? 'smooth' : 'auto' }));
+    sh.appendChild(b);
+    let raf = 0;
+    body.addEventListener('scroll', () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const on = !sh.dataset.editor && body.scrollTop > Math.max(body.clientHeight * 0.9, 300);
+        if (on) b.style.bottom = foot && !foot.classList.contains('hidden') && foot.offsetHeight ? (foot.offsetHeight + 14) + 'px' : '';
+        b.classList.toggle('on', on);
+      });
+    }, { passive: true });
+  }
+};
+
+/* =====================================================================
    App – Navigation, Zustand, Rendering
    ===================================================================== */
 const App = {
@@ -9638,7 +9883,7 @@ const App = {
   async start() {
     const setVh = () => document.documentElement.style.setProperty('--vh', (window.innerHeight * 0.01) + 'px');
     setVh(); window.addEventListener('resize', setVh);
-    Ui.init(); Kb.init();
+    Ui.init(); Kb.init(); ToTop.init();
     try {
       await Store.open();
       await Settings.load();
@@ -9654,7 +9899,8 @@ const App = {
       try { await Req.ensureHouse(); } catch (e) { console.warn('Haus-Orte nicht angelegt', e); }
     }
     try { await Req.migrateHouse(); } catch (e) { console.warn('Haus-Orte nicht angepasst', e); }
-    Repo.on(ev => { if (ev && ev.blobIds && ev.blobIds.length) Thumbs.miss.clear(); this.requestRender(); });
+    Repo.on(ev => { if (ev && ev.blobIds && ev.blobIds.length) Thumbs.miss.clear(); this.requestRender(); Sync.refreshMissing(); });
+    Sync.refreshMissing();
     // Durchgänge desselben Spieltags zusammenführen (ab 2.8.3): nach jedem Abgleich und einmal beim Start
     Repo.on(ev => { if (ev && !ev.local && ev.records && ev.records.runs && ev.records.runs.length) RunList.foldSoon(); });
     RunList.foldSoon();
@@ -9670,7 +9916,9 @@ const App = {
       window.scrollTo(x, y > 0 ? y - 1 : y + 1);
       requestAnimationFrame(() => { window.scrollTo(x, y); this.stickyTop(); });
     };
-    window.addEventListener('focusout', () => setTimeout(realign, 300));
+    // nur nach einem Eingabefeld (Tastatur war offen) – ab 2.9.1: Nach jedem Knopf hätte das sanfte Scrollen
+    // („Nach oben“) mittendrin angehalten
+    window.addEventListener('focusout', e => { if (Utils.isEditable(e.target)) setTimeout(realign, 300); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', Utils.debounce(realign, 250));
     document.addEventListener('keydown', e => this.keys(e));
     window.addEventListener('unhandledrejection', e => { console.error(e.reason); e.preventDefault(); Ui.toast('Fehler: ' + (e.reason && e.reason.message || e.reason), 'err'); });
@@ -10098,8 +10346,10 @@ const App = {
   renderDetail() {
     const st = this.state, pane = document.querySelector('[data-detail]'); if (!pane) return;
     const id = st.sel && st.sel.split(':')[0], e = id && Repo.entry(id);
-    if (!e || !this.sidePane()) { pane.innerHTML = ''; return; }
+    if (!e || !this.sidePane()) { pane.innerHTML = ''; pane._id = ''; return; }
     pane.innerHTML = Views.detailHtml(e, st.edit, st.checklist);
+    // anderer Eintrag (oder Veranstaltung neu geöffnet): Detail rechts beginnt oben (ab 2.9.1) – die Spalte scrollt für sich
+    if (pane._id !== st.sel) { pane.scrollTop = 0; pane._id = st.sel; }
     Thumbs.observe(pane);
   },
   /** Eintrag öffnen: breit → rechte Spalte, schmal → eigenes Blatt */
