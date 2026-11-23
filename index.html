@@ -1284,7 +1284,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.9.1';
+const APP_VERSION = '2.9.2';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -10279,7 +10279,10 @@ const App = {
     const ccls = grid ? 'grid' : big ? 'big' : '';
     list.innerHTML = '';
     const appendChunk = () => {
-      let html = '', open = shown > 0;
+      // Jeder Abschnitt öffnet seinen eigenen Karten-Container (ab 2.9.2). Vorher galt ab dem 2. Abschnitt (Karte 61 ff.)
+      // „open = true“: Die nachgeladenen Karten hatten keinen Container, hingen lose in der Liste und bekamen kein
+      // Großbild-/Kachel-Layout (Kopf unten, Foto klein am Rand). Setzt der Abschnitt fort, wandert der Inhalt unten in den letzten Container.
+      let html = '', open = false;
       const end = Math.min(items.length, shown + CH);
       for (let i = shown; i < end; i++) {
         const it = items[i], sec = Views.sectionOf(it, sort, multi);
@@ -10294,7 +10297,8 @@ const App = {
       if (open) html += '</div>';
       // Fortsetzung in den letzten Karten-Container einfügen, wenn kein neuer Abschnitt beginnt
       const tmp = document.createElement('div'); tmp.innerHTML = html;
-      const lastCards = list.querySelector('.cards:last-of-type');
+      // letzter Karten-Container direkt in der Liste („:last-of-type“ traf ihn nie – das letzte div ist der Nachlade-Platzhalter)
+      const lastCards = [...list.children].filter(c => c.classList.contains('cards')).pop();
       if (shown > 0 && tmp.firstElementChild && tmp.firstElementChild.classList.contains('cards') && lastCards) {
         lastCards.append(...tmp.firstElementChild.children); tmp.firstElementChild.remove();
       }

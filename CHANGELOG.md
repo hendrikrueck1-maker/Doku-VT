@@ -1,5 +1,12 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.9.2 – 23.11.2026
+
+Fehlerkorrektur Anzeige: Ab der 61. Karte war die Großbild- und die Kachelansicht verrutscht. Nur die Anzeige ist betroffen, die Daten waren immer vollständig. Kein Datenbank-Update, Paketformat unverändert. **2.9.2, 2.9.1, 2.9.0 und 2.8.x gleichen ohne Einschränkung miteinander ab.**
+
+- **Behoben – Großbild ab Karte 61 (iPad und Smartphone):** Lange Listen zeichnet die App in Stücken zu je 60 Karten. Weitere Karten kommen beim Runterscrollen dazu. Diese nachgeladenen Karten fanden ihren Karten-Container nicht und hingen lose in der Liste. In der Großbild-Ansicht stand der rosa Kopf mit der Kreisnummer deshalb unten über den Angaben, das Foto war nur ein kleines Vorschaubild am rechten Rand, und Angaben wie „Position Hinterbühne“ wurden verdeckt. Die Kachelansicht war ebenso betroffen, die Liste weniger sichtbar. Aufgefallen ist es in „Tiere“, das 62 Karten hat. Jetzt landet jede nachgeladene Karte im richtigen Container. Beginnt im nachgeladenen Stück ein neuer Abschnitt (Aufbau → Einleuchten), bekommt er wie bisher seine eigene Überschrift.
+- **Test:** `test_292.py` (97 Prüfungen: 140 Karten in Großbild, Kachel und Liste, „Alle“ mit Abschnittswechsel mitten im Nachladen und „Aufbau“ ohne Abschnitte, über drei Stücke, auf iPad hoch, iPad quer und iPhone). Mit 2.9.1 schlagen 60 davon fehl. `test_291.py` prüft die Version jetzt gegen `version.json`. Alle übrigen Tests laufen unverändert durch.
+
 ## 2.9.1 – 19.11.2026
 
 Rückmeldungen der Kollegen: Nach-oben-Knopf, Start oben, Auslöse-Animation, Bild-Abgleich, Fotos aus der Mediathek. Kein Datenbank-Update, Paketformat unverändert. **2.9.1, 2.9.0 und 2.8.x gleichen ohne Einschränkung miteinander ab.** Die Korrekturen am Bild-Abgleich wirken auf dem Gerät, das weitergibt. Deshalb alle Geräte aktualisieren, sobald es geht.

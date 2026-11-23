@@ -62,7 +62,7 @@ async def main():
         VER = json.load(open(os.path.join(ROOT, 'version.json')))['version']
         sw = open(os.path.join(ROOT, 'sw.js'), encoding='utf-8').read()
         ctx, p = await newpage(b, name='A')
-        ok(await p.evaluate('APP_VERSION') == VER == '2.9.1' and f"VERSION = '{VER}'" in sw, f'Version {VER} in index.html, sw.js und version.json')
+        ok(await p.evaluate('APP_VERSION') == VER and f"VERSION = '{VER}'" in sw, f'Version {VER} in index.html, sw.js und version.json')
 
         # ================= 1. Nach oben =================
         print('--- 1. Nach oben')

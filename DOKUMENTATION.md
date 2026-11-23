@@ -1,4 +1,4 @@
-# Doku VT 2.9.1 – Dokumentation
+# Doku VT 2.9.2 – Dokumentation
 
 Die App ist eine Datei (`index.html`, ca. 820 KB), keine Abhängigkeiten, kein CDN, keine Webfonts. Läuft per Doppelklick oder über GitHub Pages. Für Kamera und Live-Abgleich ist **https** nötig (also GitHub Pages), denn Browser geben die Kamera nur in sicheren Kontexten frei.
 
@@ -138,6 +138,7 @@ Die App ist eine Datei (`index.html`, ca. 820 KB), keine Abhängigkeiten, kein C
 Vorbereitung: Datei auf GitHub Pages legen (https) und jeweils in Safari bzw. Chrome öffnen. Optional „Zum Home-Bildschirm“.
 
 **Start & Speichern**
+- [ ] (2.9.2) Veranstaltung mit mehr als 60 Karten (z. B. „Tiere“) in der Großbild-Ansicht bis ganz unten scrollen: Auch die letzten Karten zeigen den Kopf mit Kreisnummer oben und die Fotos groß. Dasselbe in der Kachelansicht und unter „Aufbau“ bzw. „Einleuchten“.
 - [ ] (2.9.1) Lange Kreisliste bis unten scrollen: Am Ende steht „Nach oben“, unten links erscheint ein runder Pfeil. Beide führen ganz nach oben. Auf dem iPhone verdeckt der Pfeil die „+“-Knöpfe nicht. Lange Blätter (Checkliste, Einstellungen) haben ebenfalls einen Pfeil.
 - [ ] (2.9.1) App neu laden bzw. nach dem Beenden neu starten: Sie beginnt oben. iPad quer: Ein anderer Eintrag beginnt rechts oben.
 - [ ] Erster Start: Die Demo-Veranstaltung „Der Haifisch“ erscheint.
@@ -358,6 +359,7 @@ Vorbereitung: Datei auf GitHub Pages legen (https) und jeweils in Safari bzw. Ch
 53. **Abgespielt ist ein Feld, kein Papierkorb:** Ausblenden ist reversibel und wird abgeglichen; gelöscht wird nichts. Geräte mit 2.8.x zeigen das Stück weiter an (gewollt, siehe Prompt). Zurück aus einem abgespielten Stück führt ins Archiv statt auf die Startseite, wo es nicht steht.
 54. **Gastspiel-Schalter je Stück und Gerät:** `Settings.v.depts` bleibt unberührt. Für den Abgleich zählt die Vereinigung (`App.deviceDepts`) – sonst würde ein Licht-Gerät die Requisite des Gastspiel-Stücks beim nächsten Import wieder verwerfen. Haus-Orte werden angelegt (feste IDs), Demo/Testvorstellung der Requisite nicht. Der Schalter wird im Formular erst mit „Speichern“/„Anlegen“ wirksam; „Hier trotzdem anzeigen“ setzt ihn sofort.
 55. **PDF-Zeile nie allein auf einer neuen Seite:** Zuständig/Dauer wird nur einer Kapitelseite vorangestellt, die es ohnehin gibt; sonst steht der Zuständige nur in der Fußzeile. Requisite: Dauer-Zeile ergänzt, ohne Dauer eine eigene „Zuständig“-Zeile auf der vorhandenen Seite.
+0h. **Nachladen langer Listen (ab 2.9.2):** `renderList` zeichnet je 60 Karten, der Rest folgt beim Scrollen (Platzhalter `.sentinel`). Jedes Stück öffnet seinen Karten-Container selbst; setzt es den laufenden Abschnitt fort, wandert der Inhalt in den letzten `.cards`-Container der Liste. Bis 2.9.1 fehlte dieser Container ab Karte 61 (die Karten hingen lose in der Liste, Großbild und Kachel ohne Layout). Test: `test_292.py`.
 0g. **Automatischer Test (ab 2.9.0):** `test_290.py` (Stückdaten-Formular über die Oberfläche, Besetzung, nur geänderte Felder mit zweitem Gerät, Ansichtsmodus, Archiv, Zuständig-Zeile, Duplizieren, Gastspiel mit Paket und Live-Verbindung, PDF inkl. qpdf und Deckblatt-Vergleich, Merge-Eigenschaften, XSS, 320 px). Mit zweitem Ordner (2.8.3) zusätzlich Mischbetrieb in beide Richtungen, Paket und Live.
 
 32. **Cue-Fotos als eigener Bereich (ab 2.8.0):** Cue-Listen sind keine Veranstaltung und keine Abteilung – sie werden pro Termin angelegt und nach dem PDF meist gelöscht. Deshalb eigene Datensätze statt Einträgen in `entries` (ältere Geräte würden unbekannte Abteilungen als Licht zeigen) und Abgleich ohne Abteilungsfilter.
