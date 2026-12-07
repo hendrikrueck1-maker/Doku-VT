@@ -1,0 +1,5 @@
+# Android-App (Capacitor)
+node_modules/
+www/
+android/app/release/
+*.apk

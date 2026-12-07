@@ -1,0 +1,13 @@
+{
+  "appId": "de.dokuvt.app",
+  "appName": "Doku VT",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0d10",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
+}
