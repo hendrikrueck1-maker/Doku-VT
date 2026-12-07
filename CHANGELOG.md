@@ -1,5 +1,16 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.10.0 – 07.12.2026
+
+Android-App. Kein Datenbank-Update, Paketformat unverändert. **2.10.0 gleicht ohne Einschränkung mit 2.9.x und 2.8.x ab**, auch zwischen Android-App und Web-App.
+
+- **Neu – Android-App (APK):** Dieselbe `index.html` läuft zusätzlich als App (Capacitor 9). iPad und iPhone bleiben bei der Web-App. Abgleich, PDF, Sicherung, Requisite und Cue-Fotos funktionieren in beiden gleich.
+- **Kamera mit allen Objektiven (nur App):** Die Doku-VT-Kamera nutzt in der App die Android-Kamera (CameraX). Über dem Auslöser stehen die Objektive als Knöpfe (z. B. 0,5× / 1× / 2×), dazu die Taschenlampe. Das Bild liegt genau im quadratischen Sucher, Phasen-Umschalter, Leiste und Animation bleiben wie gewohnt. Startet die native Kamera nicht, übernimmt die Browser-Kamera. Die Cue-Kamera nutzt weiter die Browser-Kamera.
+- **Teilen und Speichern (nur App):** „Teilen“ öffnet das Android-Teilen-Menü, „Herunterladen“ speichert unter *Dokumente/Doku VT*. Große Dateien werden in Stücken geschrieben.
+- **Updates (nur App):** GitHub baut bei jedem Upload automatisch die APK und legt sie als Release ab. Die App fragt das Release ab und bietet „Herunterladen“ an, erst wenn der Bau fertig ist. Von Hand unter *Einstellungen → Gerät → Nach Update suchen*. Einstellungen → Info zeigt „Web-App“ bzw. „Android-App“.
+- **Behoben – Service Worker:** Er lieferte bei jedem Seitenaufruf im Ordner die App aus, auch für andere Seiten wie `kameratest.html`. Jetzt nur noch für die App selbst.
+- **Test:** `test_2100.py` (37 Prüfungen mit nachgebautem Capacitor: Web-App unverändert, native Kamera mit Objektiven/Taschenlampe/Auslösen/Serie, Teilen und Speichern, Update-Hinweis, Fehlerfälle). Alle übrigen Tests laufen unverändert durch.
+
 ## 2.9.2 – 23.11.2026
 
 Fehlerkorrektur Anzeige: Ab der 61. Karte war die Großbild- und die Kachelansicht verrutscht. Nur die Anzeige ist betroffen, die Daten waren immer vollständig. Kein Datenbank-Update, Paketformat unverändert. **2.9.2, 2.9.1, 2.9.0 und 2.8.x gleichen ohne Einschränkung miteinander ab.**
