@@ -80,7 +80,7 @@ async def main():
         cA, A = await newpage(b, name='A', depts=['L', 'T', 'B', 'R'])
         VER = json.load(open(os.path.join(ROOT, 'version.json')))['version']
         sw = open(os.path.join(ROOT, 'sw.js')).read()
-        ok(await A.evaluate('APP_VERSION') == VER and VER.startswith('2.9.') and f"VERSION = '{VER}'" in sw, f'Version {VER} in index.html, sw.js und version.json')
+        ok(await A.evaluate('APP_VERSION') == VER and tuple(map(int, VER.split('.'))) >= (2, 9, 0) and f"VERSION = '{VER}'" in sw, f'Version {VER} in index.html, sw.js und version.json')
         fmt = await A.evaluate("[FORMAT_BASE, FORMAT_VERSION, JSON.stringify(DB_STORES)]")
         ok(fmt == [2, 4, '["shows","entries","photos","fulls","thumbs","meta"]'], f'Paketformat und Datenbank unverändert wie 2.8.3 (FORMAT_BASE/FORMAT_VERSION/DB_STORES {fmt})')
 

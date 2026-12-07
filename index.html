@@ -693,6 +693,13 @@ button.item:hover{background:var(--surf2)}
 .cam .camlist button{border:0;min-height:40px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:600}
 .cam .camlist button[aria-pressed="true"]{background:#fff;color:#000}
 .cam .vf video{width:100%;height:100%;object-fit:cover}
+/* Android-App (ab 2.10.0): Das Kamerabild liegt NATIV hinter der Web-Ansicht. Der Sucher wird durchsichtig, alles drumherum
+   deckt ein großer Schatten ab; die übrige App ist solange unsichtbar (sonst schiene sie durch das Loch). */
+html.natcam,html.natcam body{background:transparent!important}
+html.natcam body>*:not(.cam):not(.toasts):not(.flyshot):not(.scrim){visibility:hidden!important}
+html.natcam .cam.nat{background:transparent}
+html.natcam .cam.nat .vf{background:transparent;box-shadow:0 0 0 200vmax #000}
+.cam.nat .vf video{visibility:hidden}
 .cam .vf .grid3{position:absolute;inset:0;pointer-events:none;background:
   linear-gradient(to right,transparent 33.2%,rgba(255,255,255,.22) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.22) 66.6%,transparent 66.8%),
   linear-gradient(to bottom,transparent 33.2%,rgba(255,255,255,.22) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.22) 66.6%,transparent 66.8%)}
@@ -1284,7 +1291,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.9.2';
+const APP_VERSION = '2.10.0';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -2885,22 +2892,45 @@ const Camera = {
         vf.dataset.k = kat; vf.style.setProperty('--kc', katHex(abt, kat));
       };
       let zoom = null, zoomCur = 1;     // Android: eine logische Rückkamera, Objektivwechsel über Zoom
+      // Android-App (ab 2.10.0): native Kamera mit allen Objektiven. Fällt sie aus, übernimmt die Browser-Kamera.
+      let nat = NatCam.available(), natOn = false, natZooms = [];
+      if (nat) el.classList.add('nat');
       const renderCams = () => {
         let html = '';
-        if (devices.length > 1) html = devices.map(d => `<button data-cam="${Utils.esc(d.deviceId)}" aria-pressed="${d.deviceId === curId}">${Utils.esc(d.name)}</button>`).join('');
+        if (nat) html = natZooms.length > 1 ? natZooms.map(z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${String(Math.round(z * 10) / 10).replace('.', ',')}×</button>`).join('') : '';
+        else if (devices.length > 1) html = devices.map(d => `<button data-cam="${Utils.esc(d.deviceId)}" aria-pressed="${d.deviceId === curId}">${Utils.esc(d.name)}</button>`).join('');
         else if (zoom) {
           const steps = [zoom.min, 1].filter(z => z >= zoom.min - 1e-6 && z <= zoom.max + 1e-6);
           if (steps.length > 1) html = steps.map(z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${String(Math.round(z * 10) / 10).replace('.', ',')}×</button>`).join('');
         }
         camlist.innerHTML = html;
         camlist.classList.toggle('hidden', !html);
-        const lenses = devices.length > 1 || !!(zoom && html);
+        const lenses = nat || devices.length > 1 || !!(zoom && html);
         el.querySelector('.camhint').textContent = lenses ? '' : 'Weitwinkel und Tele gibt dieses Gerät nicht an den Browser frei.';
         el.querySelector('[data-a=flip]').classList.toggle('hidden', devices.length < 2);
       };
-      const stop = () => { if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; } video.srcObject = null; };
+      const stop = () => { if (natOn) { natOn = false; NatCam.stop(); } if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; } video.srcObject = null; };
+      const startNative = async () => {
+        msg.classList.add('hidden'); vf.classList.remove('hidden'); el.querySelector('.shutter').classList.remove('hidden');
+        try {
+          await NatCam.start(vf);
+          if (closed) { NatCam.stop(); return; }
+          natOn = true; zoomCur = 1;
+          natZooms = await NatCam.zooms();
+          torch = false; const tb = el.querySelector('[data-a=torch]');
+          tb.setAttribute('aria-pressed', 'false'); tb.classList.toggle('hidden', !(await NatCam.hasTorch()));
+          renderCams();
+        } catch (e) {
+          if (e && e.name === 'NotAllowedError') return fail('Der Kamerazugriff wurde verweigert. Du kannst ihn in den Android-Einstellungen (Apps → Doku VT → Berechtigungen) erlauben – oder Fotos über die System-Kamera aufnehmen.');
+          console.warn('Native Kamera nicht verfügbar', e);
+          nat = false; el.classList.remove('nat'); NatCam.stop();
+          Ui.toast('Kamera der App nicht verfügbar – Browser-Kamera wird genutzt', 'warn');
+          return start();
+        }
+      };
       const start = async () => {
         stop();
+        if (nat) return startNative();
         if (!this.supported()) return fail('Live-Kamera ist hier nicht verfügbar (die Seite muss über https oder als installierte App laufen).');
         const base = { width: { ideal: 1920 }, height: { ideal: 1920 } };
         const tryGet = v => navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign({}, base, v) });
@@ -2952,8 +2982,22 @@ const Camera = {
         p.then(r => { im.src = Thumbs.local(r.thumb); }).catch(() => im.remove());
         return im;
       };
-      let closing = false;
+      let closing = false, natBusy = false;
+      const shootNative = () => {
+        if (!natOn || closed || closing || natBusy) return;
+        natBusy = true;
+        const flash = el.querySelector('.flash'); flash.classList.remove('go'); vf.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); vf.classList.add('go');
+        if (navigator.vibrate) navigator.vibrate(15);
+        const shot = NatCam.capture(Settings.v.maxPx);
+        shot.finally(() => { natBusy = false; });
+        const p = shot.then(blob => Photo.fromFile(new File([blob], `kamera_${Date.now()}.jpg`, { type: 'image/jpeg' })));
+        opts.onShot(p, kat); const th = addThumb(p, kat); count++; setHint();
+        if (!Settings.v.burst || single) { closing = true; Camera.shotFx(el, vf, '', null); shot.then(() => setTimeout(close, 120), () => setTimeout(close, 120)); return; }
+        Camera.shotFx(el, vf, '', th);
+        shot.catch(e => Ui.toast('Foto fehlgeschlagen: ' + (e && e.message || e), 'err'));
+      };
       const shoot = () => {
+        if (nat) return shootNative();
         if (!video.videoWidth || closed || closing) return;
         const w = video.videoWidth, h = video.videoHeight, s = Math.min(w, h);
         const c = document.createElement('canvas'); const size = Math.min(s, Settings.v.maxPx);
@@ -2976,7 +3020,7 @@ const Camera = {
       };
       let layer;
       const close = () => { closed = true; stop(); document.removeEventListener('visibilitychange', vis); layer && layer.close(); resolve(); };
-      const vis = () => { if (document.hidden) stop(); else if (!this.stream && !vf.classList.contains('hidden')) start(); };
+      const vis = () => { if (document.hidden) stop(); else if (!this.stream && !natOn && !vf.classList.contains('hidden')) start(); };
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         const a = b.dataset.a;
@@ -2984,6 +3028,7 @@ const Camera = {
         if (b.dataset.cam) { if (b.dataset.cam !== curId) { curId = b.dataset.cam; start(); } return; }
         if (b.dataset.zoom) {
           const z = +b.dataset.zoom, tr = this.stream && this.stream.getVideoTracks()[0];
+          if (nat) { NatCam.setZoom(z).then(() => { zoomCur = z; renderCams(); }).catch(() => Ui.toast('Objektiv nicht verfügbar', 'warn')); return; }
           if (tr) tr.applyConstraints({ advanced: [{ zoom: z }] }).then(() => { zoomCur = z; renderCams(); }).catch(() => Ui.toast('Zoom nicht verfügbar', 'warn'));
           return;
         }
@@ -2997,6 +3042,7 @@ const Camera = {
         }
         else if (a === 'torch') {
           torch = !torch; b.setAttribute('aria-pressed', torch);
+          if (nat) { NatCam.torch(torch).catch(() => Ui.toast('Taschenlampe nicht verfügbar', 'warn')); return; }
           const tr = this.stream && this.stream.getVideoTracks()[0];
           tr && tr.applyConstraints({ advanced: [{ torch }] }).catch(() => Ui.toast('Taschenlampe nicht verfügbar', 'warn'));
         }
@@ -9618,6 +9664,7 @@ const SettingsView = {
       </div>
       <div class="group"><h3>Gerät</h3>
         <button class="item" data-act="name"><span class="lb">Gerätename<small>${Utils.esc(Sync.deviceName())} – wird beim Abgleich angezeigt</small></span>${I('edit')}</button>
+        ${Native.is() ? `<button class="item" data-act="apkupd"><span class="lb">Nach Update suchen<small>Android-App · neue Versionen kommen von GitHub</small></span>${I('download')}</button>` : ''}
       </div>
       <div class="group"><h3>Daten</h3>
         <button class="item" data-act="sync"><span class="lb">Abgleich & Sicherung</span>${I('arrowR')}</button>
@@ -9626,7 +9673,7 @@ const SettingsView = {
         <label class="item"><span class="lb">Demo beim ersten Start anlegen</span><span class="switch"><input type="checkbox" data-bool="demoOnFirstStart" ${v.demoOnFirstStart ? 'checked' : ''}><span></span></span></label>
         <button class="item danger" data-act="wipe"><span class="lb">Alle Daten auf diesem Gerät löschen</span>${I('trash')}</button>
       </div>
-      <div class="group"><h3>Info</h3><dl class="kv"><dt>Doku VT</dt><dd>Version ${APP_VERSION}</dd><dt>Daten</dt><dd>nur lokal auf diesem Gerät (IndexedDB)</dd>
+      <div class="group"><h3>Info</h3><dl class="kv"><dt>Doku VT</dt><dd>Version ${APP_VERSION} · ${Native.is() ? 'Android-App' : 'Web-App'}</dd><dt>Daten</dt><dd>nur lokal auf diesem Gerät (IndexedDB)</dd>
         <dt>Tastatur</dt><dd>E Ansicht/Bearbeiten · N Neuer Eintrag · Esc Schließen</dd></dl></div>`;
     };
     render();
@@ -9634,6 +9681,7 @@ const SettingsView = {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.set) { await Settings.set({ [b.dataset.set]: b.dataset.val }); render(); }
       else if (b.dataset.num) { await Settings.set({ [b.dataset.num]: +b.dataset.val }); render(); }
+      else if (b.dataset.act === 'apkupd') Native.checkUpdate(true);
       else if (b.dataset.act === 'name') { const n = await Ui.prompt('Gerätename', Settings.v.deviceName || Sync.deviceName(), 'z. B. iPad Beleuchtung'); if (n != null) { await Settings.set({ deviceName: n.trim() }); render(); } }
       else if (b.dataset.act === 'house') Req.editHouse(App.state.route === 'show' ? App.state.showId : null);
       else if (b.dataset.act === 'pkeys') Req.editQuick(() => render());
@@ -9765,11 +9813,155 @@ const Demo = {
    Pwa – Manifest/Service Worker nur einbinden, wenn die Dateien existieren;
    version.json für Update-Hinweise.
    ===================================================================== */
+const Native = {
+  /* Android-App (ab 2.10.0): Dieselbe index.html läuft als Web-App (iPad/iPhone, Browser) UND in der Android-App (Capacitor).
+     Hier steckt alles, was nur in der App anders ist. Im Browser tut dieses Modul nichts.
+     • Kamera mit allen Objektiven (Weitwinkel 0,5×, Tele) → NatCam
+     • Teilen und Speichern von Dateien (PDF, Sicherung, Sync-Paket) über Android statt Web-Share/Download
+     • Updates: neue APK aus den GitHub-Releases statt Service Worker                                                        */
+  REPO: 'hendrikrueck1-maker/doku-vt', APK: 'DokuVT.apk',
+  is() { const c = globalThis.Capacitor; return !!(c && typeof c.isNativePlatform === 'function' && c.isNativePlatform()); },
+  plugin(name) { const c = globalThis.Capacitor; return (c && c.Plugins && c.Plugins[name]) || null; },
+  init() {
+    if (!this.is()) return;
+    document.documentElement.classList.add('native');
+    if (this.plugin('Share') && this.plugin('Filesystem')) {
+      // Web Share gibt es in der Android-WebView nicht – nachbauen, damit Utils.offerFile/shareFile unverändert funktionieren
+      navigator.canShare = d => !!(d && ((d.files && d.files.length) || d.text || d.url));
+      navigator.share = d => this.share(d || {});
+      Utils.download = (blob, name) => { this.save(blob, name); };
+    }
+  },
+  /** Blob in Stücken als Datei schreiben (große Sicherungen nicht als einen Riesen-String über die Brücke schicken) */
+  async write(blob, path, directory) {
+    const FS = this.plugin('Filesystem'), CH = 3 << 20;          // 3 MB – durch 3 teilbar, jedes Stück ist für sich gültiges Base64
+    let uri = '';
+    for (let i = 0; i === 0 || i < blob.size; i += CH) {
+      const data = await this.b64(blob.slice(i, i + CH));
+      const r = i === 0 ? await FS.writeFile({ path, data, directory, recursive: true }) : await FS.appendFile({ path, data, directory });
+      if (i === 0) uri = r && r.uri || '';
+    }
+    if (!uri) { const r = await FS.getUri({ path, directory }); uri = r && r.uri || ''; }
+    return uri;
+  },
+  b64(blob) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+  },
+  /** Ersatz für navigator.share: Dateien in den Cache schreiben, dann das Android-Teilen-Menü */
+  async share(d) {
+    const opts = { dialogTitle: d.title || 'Teilen' };
+    if (d.title) opts.title = d.title;
+    if (d.text) opts.text = d.text;
+    if (d.url) opts.url = d.url;
+    if (d.files && d.files.length) {
+      opts.files = [];
+      for (const f of d.files) opts.files.push(await this.write(f, 'teilen/' + String(f.name || 'datei').replace(/[\\/:*?"<>|]+/g, ''), 'CACHE'));
+    }
+    try { await this.plugin('Share').share(opts); }
+    catch (e) {
+      const m = String(e && e.message || e), err = new Error(m);
+      err.name = /cancel|abbr/i.test(m) ? 'AbortError' : 'NotAllowedError';
+      throw err;
+    }
+  },
+  /** Ersatz für den Download: in „Dokumente/Doku VT“ speichern, sonst Teilen-Menü */
+  async save(blob, name) {
+    try {
+      await this.write(blob, 'Doku VT/' + name, 'DOCUMENTS');
+      Ui.toast(`Gespeichert: Dokumente/Doku VT/${name}`, '', { ms: 6000 });
+    } catch (e) {
+      try { await this.share({ files: [new File([blob], name, { type: blob.type || 'application/octet-stream' })], title: name }); }
+      catch (e2) { if (e2.name !== 'AbortError') Ui.toast('Speichern nicht möglich: ' + (e2.message || e2), 'err'); }
+    }
+  },
+  /** Neue APK? Fragt das neueste GitHub-Release ab. Es entsteht erst, wenn der Bau fertig ist – vorher wird nichts angeboten. */
+  async checkUpdate(manual = false) {
+    if (!manual && (this._offered || Date.now() - (this._last || 0) < 10 * 60e3)) return;   // höchstens alle 10 Minuten
+    this._last = Date.now();
+    if (!navigator.onLine) { if (manual) Ui.toast('Kein Internet – Update-Prüfung nicht möglich', 'warn'); return; }
+    try {
+      const r = await fetch(`https://api.github.com/repos/${this.REPO}/releases/latest`, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      const v = String(j.tag_name || '').replace(/^v/i, ''), a = (j.assets || []).find(x => x.name === this.APK);
+      if (v && a && Pwa.newer(v, APP_VERSION)) {
+        this._offered = true;
+        Ui.toast(`Neue Version ${v} verfügbar`, '', { action: { label: 'Herunterladen', fn: () => this.download(a.browser_download_url, v) }, ms: 15000 });
+      } else if (manual) Ui.toast(`Doku VT ist aktuell (${APP_VERSION})`);
+    } catch (e) { if (manual) Ui.toast('Update-Prüfung nicht möglich: ' + (e.message || e), 'warn'); }
+  },
+  async download(url, v) {
+    if (document.querySelector('[data-editor]')) { Ui.toast('Bitte zuerst den offenen Eintrag speichern.', 'warn'); this._offered = false; return; }
+    await Ui.dialog({ title: `Doku VT ${v} installieren`, message: 'Die neue App wird im Browser heruntergeladen. Danach die Datei „DokuVT.apk“ öffnen und „Aktualisieren“ tippen.\n\nAlle Daten auf diesem Gerät bleiben erhalten.' });
+    location.href = url;                 // fremde Adressen öffnet die App im Browser (Chrome lädt die APK herunter)
+  }
+};
+
+/* =====================================================================
+   NatCam – native Kamera der Android-App (Plugin @capgo/camera-preview, CameraX).
+   Das Bild liegt hinter der Web-Ansicht genau unter dem Sucher; Auslöser, Phasen,
+   Leiste und Animation bleiben die der Doku-VT-Kamera. Erreicht alle Objektive.
+   ===================================================================== */
+const NatCam = {
+  on: false, rect: null, _t: 0, _q: Promise.resolve(), _cap: Promise.resolve(),
+  P() { return Native.plugin('CameraPreview'); },
+  available() { return Native.is() && !!this.P(); },
+  _op(fn) { const p = this._q.then(fn); this._q = p.catch(() => {}); return p; },     // Start/Stopp strikt nacheinander
+  /** Innenfläche des Suchers (ohne farbigen Rahmen) in Bildschirm-Koordinaten */
+  _rect(vf) { const r = vf.getBoundingClientRect(); return { x: Math.round(r.left + vf.clientLeft), y: Math.round(r.top + vf.clientTop), width: Math.round(vf.clientWidth), height: Math.round(vf.clientHeight) }; },
+  start(vf) {
+    return this._op(async () => {
+      const P = this.P();
+      const perm = await P.requestPermissions({ disableAudio: true }).catch(() => null);
+      if (perm && perm.camera && perm.camera !== 'granted') { const e = new Error('Kamerazugriff verweigert'); e.name = 'NotAllowedError'; throw e; }
+      this.rect = this._rect(vf);
+      document.documentElement.classList.add('natcam');
+      try { await P.start(Object.assign({}, this.rect, { position: 'rear', toBack: true, aspectMode: 'cover', disableAudio: true, storeToFile: false, force: true })); }
+      catch (e) { document.documentElement.classList.remove('natcam'); throw e; }
+      this.on = true;
+      clearInterval(this._t); this._t = setInterval(() => this._follow(vf), 300);   // Sucher verschiebt sich (Objektivleiste, Drehen)
+    });
+  },
+  _follow(vf) {
+    if (!this.on || !vf.isConnected) return;
+    const r = this._rect(vf), o = this.rect;
+    if (o && Math.abs(r.x - o.x) + Math.abs(r.y - o.y) + Math.abs(r.width - o.width) + Math.abs(r.height - o.height) < 2) return;
+    this.rect = r; this.P().setPreviewSize(r).catch(() => {});
+  },
+  /** Objektiv-Stufen, z. B. [0.5, 1, 2] */
+  async zooms() { try { const r = await this.P().getZoomButtonValues(); return (r && r.values || []).filter(v => v > 0).sort((a, b) => a - b); } catch (e) { return []; } },
+  async hasTorch() { try { const r = await this.P().getSupportedFlashModes(); return (r && r.result || []).includes('torch'); } catch (e) { return false; } },
+  setZoom(level) { return this.P().setZoom({ level }); },
+  torch(on) { return this.P().setFlashMode({ flashMode: on ? 'torch' : 'off' }); },
+  /** Foto auslösen → JPEG-Blob (wie auf dem Bildschirm zu sehen, also quadratisch) */
+  capture(maxPx) {
+    const p = this._cap.then(async () => {
+      const r = await this.P().capture({ quality: 92, width: maxPx, height: maxPx, orientation: 'preview' });
+      return (await fetch('data:image/jpeg;base64,' + r.value)).blob();
+    });
+    this._cap = p.catch(() => {});
+    return p;
+  },
+  stop() {
+    clearInterval(this._t);
+    return this._op(async () => {
+      await this._cap;                                     // laufende Aufnahme nicht abschneiden
+      if (this.on) { this.on = false; try { await this.P().stop(); } catch (e) { /* schon gestoppt */ } }
+      document.documentElement.classList.remove('natcam');
+    });
+  }
+};
+
 const Pwa = {
   /* Aktiv seit 1.2.0: Service Worker (Offline-Start, Installation) und Update-Hinweis über version.json.
      Nur über http(s) – beim Öffnen per Doppelklick (file://) bleibt alles aus. */
   ENABLED: true, reg: null,
   async init() {
+    if (Native.is()) {                 // Android-App: Updates kommen als neue APK (GitHub-Release), kein Service Worker
+      Native.checkUpdate();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) Native.checkUpdate(); });
+      return;
+    }
     if (!this.ENABLED || !/^https?:$/.test(location.protocol)) return;
     if ('serviceWorker' in navigator) {
       try {
@@ -9928,6 +10120,7 @@ const App = {
     window.addEventListener('resize', () => { if (!matchMedia(this.SHORT).matches && document.documentElement.classList.contains('tbhide')) { document.documentElement.classList.remove('tbhide'); this.stickyTop(); } });
     this.route();
     Boot.started = true;            // ab hier meldet die App Fehler selbst (Toast/Dialog)
+    Native.init();
     Pwa.init();
   },
   fatal(err) {

@@ -1,6 +1,6 @@
 # Doku VT – Technikdokumentation
 
-**Version 2.9.2** · Web-App für die technische Dokumentation im Theater – Beleuchtung, Ton, Bühnentechnik und Requisite: Einträge mit Fotos, Abläufe zum Abhaken, PDF-Export und Geräte-Abgleich. Dazu **Cue-Fotos**: Lichtstimmungen vom Stellwerk aus fotografieren und als PDF ablegen. Die App läuft komplett offline, braucht keine Anmeldung und keinen Server.
+**Version 2.10.0** · Web-App (iPad, iPhone, Browser) und Android-App für die technische Dokumentation im Theater – Beleuchtung, Ton, Bühnentechnik und Requisite: Einträge mit Fotos, Abläufe zum Abhaken, PDF-Export und Geräte-Abgleich. Dazu **Cue-Fotos**: Lichtstimmungen vom Stellwerk aus fotografieren und als PDF ablegen. Die App läuft komplett offline, braucht keine Anmeldung und keinen Server.
 
 ## Auf GitHub veröffentlichen
 
@@ -16,6 +16,17 @@
 - **Android (Chrome):** Seite öffnen → Menü ⋮ → **App installieren** bzw. **Zum Startbildschirm hinzufügen**.
 
 Installiert startet Doku VT auch ohne Internet, und der Browser behandelt die Daten als dauerhaft. Gerade auf dem iPad ist das wichtig: Safari kann Daten nicht installierter Webseiten nach längerer Nichtnutzung löschen.
+
+## Android-App (ab 2.10.0)
+
+Auf Android gibt es Doku VT zusätzlich als **App (APK)**. Sie ist aus derselben `index.html` gebaut und gleicht mit iPad und iPhone ganz normal ab (Live-Abgleich und Sync-Paket). Der Vorteil: Die Doku-VT-Kamera erreicht **alle Objektive**, also auch Weitwinkel 0,5× und Tele, mit Live-Vorschau im Quadrat.
+
+- **Installieren:** Auf dem Android-Gerät unter *Releases* (rechts auf der Repo-Seite) die neueste `DokuVT.apk` öffnen bzw. herunterladen und tippen. Beim ersten Mal fragt Android, ob Chrome Apps installieren darf → erlauben.
+- **Daten umziehen:** Die App startet leer. Einmal mit einem anderen Gerät abgleichen, dann ist alles da. Die Web-App im Chrome kann danach vom Startbildschirm.
+- **Updates:** Sobald eine neue Version hochgeladen ist, baut GitHub die APK automatisch (ca. 3–5 Minuten, *Actions*). Die App meldet dann „Neue Version verfügbar → Herunterladen“, danach die Datei öffnen und „Aktualisieren“ tippen. Die Daten bleiben erhalten. Von Hand: *Einstellungen → Gerät → Nach Update suchen*.
+- **Speichern:** „Herunterladen“ legt PDF und Sicherungen unter *Dokumente/Doku VT* ab, „Teilen“ öffnet das Android-Teilen-Menü.
+- **Einmalig nötig:** das Secret `DOKUVT_KEY_PASSWORD` (*Settings → Secrets and variables → Actions*). Ohne Secret baut GitHub nur Test-APKs und veröffentlicht nichts.
+- **Schlüssel:** `android/dokuvt-release.p12` unterschreibt jede APK. Datei und Passwort nie ändern oder löschen, sonst lassen sich Updates nicht mehr über die installierte App installieren (dann nur Deinstallieren → Daten vorher abgleichen!).
 
 ## Abteilungen einstellen
 
@@ -87,6 +98,7 @@ Jede Veranstaltung kann eine Spielstätte haben: Großes Haus, Werkstattbühne, 
 2. In `sw.js` die Konstante `VERSION` auf denselben Wert setzen.
 3. In `version.json` dieselbe Nummer eintragen.
 4. Alles hochladen. Geöffnete Apps zeigen dann „Neue Version verfügbar → Aktualisieren“.
+5. Die Android-App baut GitHub danach von selbst (*Actions → Android-App (APK)*). Passen `APP_VERSION` und `version.json` nicht zusammen, bricht der Bau mit einem Hinweis ab.
 
 ## Dateien
 
@@ -97,8 +109,10 @@ Jede Veranstaltung kann eine Spielstätte haben: Großes Haus, Werkstattbühne, 
 | `sw.js` | Service Worker: Offline-Start und Aktualisierung |
 | `version.json` | Aktuelle Versionsnummer für den Update-Hinweis |
 | `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` | App-Icons |
+| `android/`, `package.json`, `package-lock.json`, `capacitor.config.json`, `tools/build-www.mjs` | Android-App (Capacitor). Nur für den automatischen Bau, die Web-App braucht sie nicht |
+| `.github/workflows/android.yml` | Baut bei jedem Upload die APK und veröffentlicht sie als Release |
 | `DOKUMENTATION.md` | Architektur, Testcheckliste, Designentscheidungen, Ausblick |
 | `CHANGELOG.md` | Änderungen je Version |
-| `test_basis.py`, `test_281.py`, `test_282.py`, `test_283.py`, `test_290.py`, `test_291.py`, `test_292.py`, `test_cues.py`, `test_stress.py` | Automatische Tests (Python + Playwright/Chromium): `python3 test_292.py <ordner>` (Großbild, Kachel und Liste ab Karte 61), `python3 test_291.py <ordner> [<ordner mit 2.9.0>]` (Nach oben, Bild-Abgleich, Mediathek, Auslöse-Animation; optional Mischbetrieb mit 2.9.0), `python3 test_290.py <ordner> [<ordner mit 2.8.3>]` (Stückdaten, Besetzung, Zuständige, Archiv, Gastspiel, PDF; optional Mischbetrieb mit einem Gerät auf 2.8.3), `python3 test_basis.py <ordner>` (Grundfunktionen, Licht/Ton/Bühne/Requisite), `python3 test_281.py <ordner>` (Änderungen aus 2.8.1), `python3 test_282.py <ordner>` (Schnellauswahl und ±0,1 der Cue-Fotos), `python3 test_283.py <ordner> [<ordner mit 2.8.2>]` (Korrekturen aus dem QA-Bericht zu 2.8.2, optional Abgleich mit einem Gerät auf 2.8.2), `python3 test_cues.py <ordner> [<ordner mit 2.7.0>]` (Cue-Fotos mit simulierter Kamera, optional Ablehnung durch 2.7.0), `python3 test_stress.py <ordner> [-k A1,B3]` (Stresstest der QA-Runde, an 2.8.3 angepasst, ca. 8 min). Nicht nötig für den Betrieb; müssen nicht hochgeladen werden. |
+| `test_2100.py`, `test_basis.py`, `test_281.py`, `test_282.py`, `test_283.py`, `test_290.py`, `test_291.py`, `test_292.py`, `test_cues.py`, `test_stress.py` | Automatische Tests (Python + Playwright/Chromium): `python3 test_2100.py <ordner>` (Android-App mit nachgebautem Capacitor: Kamera, Teilen, Speichern, Update), `python3 test_292.py <ordner>` (Großbild, Kachel und Liste ab Karte 61), `python3 test_291.py <ordner> [<ordner mit 2.9.0>]` (Nach oben, Bild-Abgleich, Mediathek, Auslöse-Animation; optional Mischbetrieb mit 2.9.0), `python3 test_290.py <ordner> [<ordner mit 2.8.3>]` (Stückdaten, Besetzung, Zuständige, Archiv, Gastspiel, PDF; optional Mischbetrieb mit einem Gerät auf 2.8.3), `python3 test_basis.py <ordner>` (Grundfunktionen, Licht/Ton/Bühne/Requisite), `python3 test_281.py <ordner>` (Änderungen aus 2.8.1), `python3 test_282.py <ordner>` (Schnellauswahl und ±0,1 der Cue-Fotos), `python3 test_283.py <ordner> [<ordner mit 2.8.2>]` (Korrekturen aus dem QA-Bericht zu 2.8.2, optional Abgleich mit einem Gerät auf 2.8.2), `python3 test_cues.py <ordner> [<ordner mit 2.7.0>]` (Cue-Fotos mit simulierter Kamera, optional Ablehnung durch 2.7.0), `python3 test_stress.py <ordner> [-k A1,B3]` (Stresstest der QA-Runde, an 2.8.3 angepasst, ca. 8 min). Nicht nötig für den Betrieb; müssen nicht hochgeladen werden. |
 
 Kamera, Teilen und Live-Abgleich brauchen **https**. Das bietet GitHub Pages automatisch. Per Doppelklick (`file://`) geöffnet funktioniert die App ebenfalls, aber ohne Kamera-Live-Vorschau und ohne Offline-Installation.
