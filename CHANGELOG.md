@@ -1,5 +1,9 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.10.2 – 07.12.2026
+
+- **Zurückgenommen – Service Worker:** Die Änderung aus 2.10.0 (nur noch die App-Seite selbst aus dem Cache) ist rückgängig gemacht. Jeder Seitenaufruf bekommt wieder die App aus dem Cache, genau wie bis 2.9.2. Anlass: Auf dem iPad startete die Web-App nach dem Update nur noch mit Internet. `kameratest.html` öffnet dadurch wieder die App (wie vor 2.10.0).
+
 ## 2.10.1 – 07.12.2026
 
 Korrektur Live-Abgleich. Kein Datenbank-Update, Paketformat unverändert, gleicht mit 2.8.x bis 2.10.0 ab.
