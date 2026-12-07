@@ -1291,7 +1291,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.10.0';
+const APP_VERSION = '2.10.1';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -5028,6 +5028,8 @@ const PeerAdapter = {
 };
 
 class PeerSession {
+  /** So lange darf das andere Gerät brauchen, um den Antwort-Code zu scannen (ab 2.10.1) */
+  static ANSWER_WAIT = 180000;
   constructor() {
     this.pc = new RTCPeerConnection({ iceServers: [] });
     this.dc = null; this.open = false; this.peerName = ''; this.peerId = '';
@@ -5039,7 +5041,9 @@ class PeerSession {
     this.t0 = Date.now(); this.events = []; this.localSdp = ''; this.remoteSdp = ''; this.pairs = null; this.role = '';
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState; this._ev('Verbindung: ' + s);
+      if (s === 'connected') clearTimeout(this.waitT);
       if (s === 'failed') this._failIce();
+      if (s === 'disconnected' && this._waiting()) return;     // noch nicht gescannt – kein Abbruch (ab 2.10.1)
       if (s === 'disconnected' || s === 'closed') this._closed();
     };
     this.pc.oniceconnectionstatechange = () => {
@@ -5049,9 +5053,24 @@ class PeerSession {
     this.pc.onicegatheringstatechange = () => this._ev('Adressen sammeln: ' + this.pc.iceGatheringState);
   }
   _ev(m) { this.events.push(`${((Date.now() - this.t0) / 1000).toFixed(1).padStart(5)} s  ${m}`); }
+  /** Antwortendes Gerät, das noch nie verbunden war und noch auf das Scannen seines Antwort-Codes wartet?
+      Bis dahin laufen seine Verbindungsversuche ins Leere: Safari (iPad/iPhone) antwortet erst, wenn es den
+      Antwort-Code übernommen hat. Android/Chrome meldet deshalb nach ~15 s „failed“, obwohl die Verbindung
+      zustande kommt, sobald gescannt ist – solange sie nicht vorher geschlossen wird (ab 2.10.1). */
+  _waiting() { return this.role === 'antworten' && !this.everOpen && this.answerAt > 0 && Date.now() - this.answerAt < PeerSession.ANSWER_WAIT; }
   /** ICE gescheitert: erst die Verbindungsversuche auslesen, dann melden */
   async _failIce() {
-    if (this.failing) return; this.failing = true;
+    if (this.failing) return;
+    if (this._waiting()) {
+      if (!this.waitT) this._ev('Warte, bis das andere Gerät den Antwort-Code scannt');
+      clearTimeout(this.waitT);
+      this.waitT = setTimeout(() => {
+        const s = this.pc.connectionState;
+        if (!this.everOpen && s !== 'connected' && s !== 'closed') this._failIce();
+      }, Math.max(0, this.answerAt + PeerSession.ANSWER_WAIT - Date.now()) + 50);
+      return;
+    }
+    this.failing = true; clearTimeout(this.waitT);
     await this.collectStats();
     this._fail('Die direkte Verbindung kam nicht zustande.');
   }
@@ -5124,7 +5143,7 @@ class PeerSession {
   _bind(dc) {
     this.dc = dc; dc.bufferedAmountLowThreshold = 1 << 20;
     dc.onopen = () => {
-      this.open = true; Sync.peer = this; Sync.changed(); this.onstate('open');
+      this.open = true; this.everOpen = true; clearTimeout(this.waitT); Sync.peer = this; Sync.changed(); this.onstate('open');
       this.send({ t: 'hello', id: Sync.deviceId, n: Sync.deviceName(), v: APP_VERSION, d: App.deviceDepts(), c: 1 });   // c: kennt Cue-Fotos (ab 2.8.0)
     };
     dc.onclose = () => this._closed();
@@ -5146,7 +5165,7 @@ class PeerSession {
     await this.pc.setLocalDescription(await this.pc.createAnswer());
     await this._gather();
     this.localSdp = this.pc.localDescription.sdp;
-    this.peerName = sig.n;
+    this.peerName = sig.n; this.answerAt = Date.now();
     return PeerAdapter.encodeSignal({ r: 'a', id: Sync.deviceId, n: Sync.deviceName(), sdp: this.pc.localDescription.sdp });
   }
   async acceptAnswer(sig) {
@@ -5267,7 +5286,7 @@ class PeerSession {
     }
     Sync.state.lastSyncAt = Date.now(); await Sync.save();
   }
-  close() { try { this.dc && this.dc.close(); } catch (e) { /* egal */ } try { this.pc.close(); } catch (e) { /* egal */ } this._closed(); }
+  close() { clearTimeout(this.waitT); try { this.dc && this.dc.close(); } catch (e) { /* egal */ } try { this.pc.close(); } catch (e) { /* egal */ } this._closed(); }
 }
 
 /* ---------- Adapter 3: lokaler Sync-Server (vorbereitet für eine spätere Version) ----------

@@ -1,5 +1,12 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.10.1 – 07.12.2026
+
+Korrektur Live-Abgleich. Kein Datenbank-Update, Paketformat unverändert, gleicht mit 2.8.x bis 2.10.0 ab.
+
+- **Behoben – Live-Abgleich Android-App ↔ iPad brach ab:** Das antwortende Gerät gab nach etwa 15 Sekunden auf, wenn das andere Gerät den Antwort-Code noch nicht gescannt hatte. Safari (iPad/iPhone) antwortet erst nach dem Scannen, Android/Chrome meldet deshalb vorher „failed“. Die Diagnose zeigte dann irreführend „Fritzbox blockiert“. Jetzt wartet das antwortende Gerät bis zu 3 Minuten auf das Scannen und verbindet sich danach normal. Erst wenn bis dahin nichts kommt, erscheint die Fehlermeldung mit Diagnose (im Ablauf steht „Warte, bis das andere Gerät den Antwort-Code scannt“).
+- **Test:** `test_2101.py` stellt den Ablauf nach (Antwort-Code nach 25 s gescannt → verbunden; nie gescannt → Fehler nach der Wartezeit; Abbrechen während des Wartens → kein Fehler). Mit 2.10.0 schlägt er fehl, mit 2.10.1 läuft er durch.
+
 ## 2.10.0 – 07.12.2026
 
 Android-App. Kein Datenbank-Update, Paketformat unverändert. **2.10.0 gleicht ohne Einschränkung mit 2.9.x und 2.8.x ab**, auch zwischen Android-App und Web-App.
