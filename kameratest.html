@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Doku VT – Kameratest</title>
+<style>
+  :root { --bg:#0b0d10; --card:#151a21; --line:#262e38; --text:#e8edf2; --muted:#8b97a5;
+          --accent:#e5484d; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+                  calc(40px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+  main { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 0 0 14px; }
+  button, .btn { appearance: none; border: 1px solid var(--line); background: #1e252e; color: var(--text);
+    font: inherit; font-weight: 600; min-height: 48px; padding: 10px 16px; border-radius: 10px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; word-break: break-word; }
+  th { color: var(--muted); font-weight: 500; width: 42%; }
+  .cam { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  .tag { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 99px; background: #222a33; color: var(--muted); margin: 0 6px 6px 0; }
+  .tag.ok { background: rgba(63,185,80,.15); color: var(--ok); }
+  .tag.bad { background: rgba(248,81,73,.15); color: var(--bad); }
+  .preview { width: 100%; max-width: 420px; aspect-ratio: 1; background: #000; border-radius: 10px; overflow: hidden; margin: 10px 0; }
+  .preview video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  input[type=range] { width: 100%; max-width: 420px; height: 44px; }
+  input[type=text] { width: 100%; max-width: 420px; min-height: 48px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: #0f1318; color: var(--text); font: inherit; }
+  .hint { font-size: 14px; color: var(--muted); }
+  ol.hint { padding-left: 20px; margin: 0; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  pre { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word;
+    background: #0f1318; border: 1px solid var(--line); border-radius: 10px; padding: 12px; color: var(--muted); max-height: 360px; overflow: auto; }
+  img.shot { max-width: 220px; border-radius: 8px; display: block; margin-top: 8px; }
+  .hidden { display: none; }
+  #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #222a33; border: 1px solid var(--line); padding: 12px 18px; border-radius: 10px; opacity: 0;
+    transition: opacity .2s; pointer-events: none; max-width: 90vw; text-align: center; }
+  #toast.show { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kameratest</h1>
+  <p class="sub">Doku VT · prüft, welche Kameras und Funktionen dieser Browser freigibt</p>
+
+  <section>
+    <h2>So geht's</h2>
+    <ol class="hint">
+      <li>Gerätenamen eintragen.</li>
+      <li>„Kameras suchen“, dann „Alle automatisch prüfen“.</li>
+      <li>Bei der Rückkamera „Live testen“ und den Zoom-Regler ausprobieren. Werte unter 1× bedeuten Weitwinkel.</li>
+      <li>Unten die Systemkamera testen und angeben, ob 0,5× angeboten wurde.</li>
+      <li>„Bericht teilen“ und mir den Text schicken.</li>
+    </ol>
+    <div class="row"><input type="text" id="devName" placeholder="Gerät, z. B. Pixel 8 oder iPad Licht" aria-label="Gerätename"></div>
+  </section>
+
+  <section>
+    <h2>Browser</h2>
+    <table id="devTable"></table>
+  </section>
+
+  <section>
+    <h2>Kameras im Browser</h2>
+    <div class="row">
+      <button class="primary" id="btnFind">Kameras suchen</button>
+      <button id="btnAll">Alle automatisch prüfen</button>
+    </div>
+    <p class="hint" id="camMsg"></p>
+    <div id="camList"></div>
+  </section>
+
+  <section>
+    <h2>Systemkamera</h2>
+    <p class="hint">Öffnet die normale Kamera-App des Geräts. Bitte dort schauen, ob du auf 0,5× (Weitwinkel) umschalten kannst.</p>
+    <div class="row">
+      <label class="btn primary">Systemkamera öffnen
+        <input type="file" accept="image/*" capture="environment" id="inSys" class="hidden"></label>
+      <label class="btn">Foto aus Galerie
+        <input type="file" accept="image/*" id="inGal" class="hidden"></label>
+    </div>
+    <div class="row">
+      <span class="hint">0,5× angeboten?</span>
+      <button data-ww="ja">Ja</button>
+      <button data-ww="nein">Nein</button>
+      <span class="hint" id="wwState"></span>
+    </div>
+    <div id="sysResult"></div>
+  </section>
+
+  <section>
+    <h2>Bericht</h2>
+    <div class="row">
+      <button class="primary" id="btnShare">Bericht teilen</button>
+      <button id="btnCopy">Kopieren</button>
+    </div>
+    <pre id="report"></pre>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Kameratest für Doku VT – ermittelt, welche Kameras, Zoomstufen und
+   Funktionen der Browser auf diesem Gerät tatsächlich freigibt.
+   ===================================================================== */
+const VERSION = 'Kameratest 1.0';
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const fmt = n => (typeof n === 'number' ? String(+n.toFixed(2)) : String(n));
+
+/** Sammelt alle Ergebnisse für den Bericht */
+const R = { browser: {}, kameras: [], zugriff: '', system: [], weitwinkel: '' };
+/** Aktuell laufende Live-Kamera */
+let active = null;
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* ---------- Browser-Infos ---------- */
+function browserInfo() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  R.browser = {
+    'Browser': navigator.userAgent,
+    'Bildschirm': `${screen.width}×${screen.height} @${devicePixelRatio}x`,
+    'Als App installiert': standalone ? 'ja' : 'nein',
+    'https': isSecureContext ? 'ja' : 'NEIN – Kamera funktioniert nur über https',
+    'getUserMedia': navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? 'ja' : 'nein',
+    'ImageCapture (Foto in voller Auflösung)': 'ImageCapture' in window ? 'ja' : 'nein',
+    'BarcodeDetector (QR scannen)': 'BarcodeDetector' in window ? 'wird geprüft …' : 'nein'
+  };
+  if ('BarcodeDetector' in window) {
+    BarcodeDetector.getSupportedFormats()
+      .then(f => { R.browser['BarcodeDetector (QR scannen)'] = f.includes('qr_code') ? 'ja (QR)' : 'vorhanden, aber ohne QR'; renderBrowser(); renderReport(); })
+      .catch(() => { R.browser['BarcodeDetector (QR scannen)'] = 'vorhanden, Abfrage fehlgeschlagen'; renderBrowser(); renderReport(); });
+  }
+  renderBrowser();
+}
+function renderBrowser() {
+  $('#devTable').innerHTML = Object.entries(R.browser)
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+}
+
+/* ---------- Kameras finden ---------- */
+function errText(e) {
+  const m = {
+    NotAllowedError: 'Kamerazugriff verweigert. Bitte in den Browser-/Website-Einstellungen erlauben.',
+    NotFoundError: 'Keine Kamera gefunden.',
+    NotReadableError: 'Kamera ist belegt (andere App geöffnet?).',
+    OverconstrainedError: 'Kamera unterstützt die Anfrage nicht.',
+    SecurityError: 'Nur über https erlaubt.'
+  };
+  return m[e && e.name] || ((e && (e.name + ': ' + e.message)) || 'Unbekannter Fehler');
+}
+
+async function findCameras() {
+  stopActive();
+  $('#camMsg').textContent = 'Suche …';
+  try {
+    // Erst einmal Zugriff holen – sonst liefern die Browser keine Kamerabezeichnungen
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    s.getTracks().forEach(t => t.stop());
+    R.zugriff = 'erlaubt';
+  } catch (e) {
+    R.zugriff = errText(e);
+    $('#camMsg').innerHTML = `<span class="bad">${esc(R.zugriff)}</span>`;
+    renderReport();
+    return false;
+  }
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  R.kameras = devs.map((d, i) => ({ nr: i + 1, label: d.label || `Kamera ${i + 1}`, deviceId: d.deviceId, ergebnis: null, foto: '' }));
+  $('#camMsg').textContent = `${R.kameras.length} Kamera(s) gefunden.`;
+  renderCams();
+  renderReport();
+  return true;
+}
+
+function renderCams() {
+  $('#camList').innerHTML = R.kameras.map((c, i) => `
+    <div class="cam" id="cam-${i}">
+      <h3>${c.nr}. ${esc(c.label)}</h3>
+      <div id="tags-${i}"></div>
+      <div class="row"><button data-live="${i}">Live testen</button></div>
+      <div id="live-${i}"></div>
+    </div>`).join('');
+  R.kameras.forEach((c, i) => renderTags(i));
+}
+
+/** Fähigkeiten in lesbare Werte übersetzen */
+function summarize(set, caps, pc) {
+  const r = {};
+  r['Richtung'] = ({ environment: 'Rückseite', user: 'Vorderseite' })[set.facingMode] || set.facingMode || 'unbekannt';
+  r['Auflösung Video'] = set.width && set.height ? `${set.width}×${set.height}` : '–';
+  if (caps && caps.width && caps.width.max) r['Max. Videoauflösung'] = `${caps.width.max}×${caps.height ? caps.height.max : '?'}`;
+  r['Zoom'] = caps && caps.zoom ? `${fmt(caps.zoom.min)}× bis ${fmt(caps.zoom.max)}×` : 'nicht steuerbar';
+  r['Fokus'] = caps && caps.focusMode && caps.focusMode.length ? caps.focusMode.join(', ') : '–';
+  if (caps && caps.focusDistance) r['Fokusabstand'] = `${fmt(caps.focusDistance.min)} bis ${fmt(caps.focusDistance.max)}`;
+  r['Belichtung'] = caps && caps.exposureMode && caps.exposureMode.length ? caps.exposureMode.join(', ') : '–';
+  const torch = caps && (caps.torch === true || (Array.isArray(caps.torch) && caps.torch.includes(true)));
+  r['Licht (Taschenlampe)'] = torch ? 'ja' : 'nein';
+  if (pc && pc.imageWidth && pc.imageWidth.max) r['Max. Fotoauflösung'] = `${pc.imageWidth.max}×${pc.imageHeight.max}`;
+  if (!caps) r['Hinweis'] = 'Browser liefert keine Fähigkeiten (getCapabilities fehlt)';
+  return r;
+}
+
+function renderTags(i) {
+  const c = R.kameras[i], box = $('#tags-' + i);
+  if (!box) return;
+  const e = c.ergebnis;
+  if (!e) { box.innerHTML = '<span class="tag">noch nicht geprüft</span>'; return; }
+  if (e.Fehler) { box.innerHTML = `<span class="tag bad">${esc(e.Fehler)}</span>`; return; }
+  const zoomGood = /^0\.|bis [2-9]|bis \d\d/.test(e['Zoom']);
+  box.innerHTML =
+    `<span class="tag">${esc(e['Richtung'])}</span>` +
+    `<span class="tag ${e['Zoom'] === 'nicht steuerbar' ? '' : (zoomGood ? 'ok' : '')}">Zoom: ${esc(e['Zoom'])}</span>` +
+    `<span class="tag ${e['Licht (Taschenlampe)'] === 'ja' ? 'ok' : ''}">Licht: ${esc(e['Licht (Taschenlampe)'])}</span>` +
+    (e['Max. Fotoauflösung'] ? `<span class="tag">Foto max ${esc(e['Max. Fotoauflösung'])}</span>` : '') +
+    `<table>${Object.entries(e).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`;
+}
+
+/** Eine bestimmte Kamera öffnen und ihre Fähigkeiten auslesen */
+async function openCam(i) {
+  const c = R.kameras[i];
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { deviceId: { exact: c.deviceId }, width: { ideal: 4096 }, height: { ideal: 4096 } }
+  });
+  const track = stream.getVideoTracks()[0];
+  await sleep(350); // Safari liefert die Einstellungen teils erst kurz nach dem Start
+  const caps = track.getCapabilities ? track.getCapabilities() : null;
+  const set = track.getSettings ? track.getSettings() : {};
+  let pc = null;
+  if ('ImageCapture' in window) { try { pc = await new ImageCapture(track).getPhotoCapabilities(); } catch (e) { /* nicht unterstützt */ } }
+  c.ergebnis = summarize(set, caps, pc);
+  return { stream, track, caps, set };
+}
+
+function stopActive() {
+  if (!active) return;
+  active.stream.getTracks().forEach(t => t.stop());
+  const box = $('#live-' + active.i); if (box) box.innerHTML = '';
+  active = null;
+}
+
+async function testAll() {
+  if (!R.kameras.length && !(await findCameras())) return;
+  stopActive();
+  const btn = $('#btnAll'); btn.disabled = true;
+  for (let i = 0; i < R.kameras.length; i++) {
+    $('#camMsg').textContent = `Prüfe Kamera ${i + 1} von ${R.kameras.length} …`;
+    try {
+      const o = await openCam(i);
+      o.stream.getTracks().forEach(t => t.stop());
+    } catch (e) {
+      R.kameras[i].ergebnis = { Fehler: errText(e) };
+    }
+    renderTags(i);
+    await sleep(200);
+  }
+  btn.disabled = false;
+  $('#camMsg').textContent = `${R.kameras.length} Kamera(s) geprüft.`;
+  renderReport();
+  toast('Alle Kameras geprüft');
+}
+
+async function setConstraint(track, key, value) {
+  try { await track.applyConstraints({ advanced: [{ [key]: value }] }); }
+  catch (e1) {
+    try { await track.applyConstraints({ [key]: value }); }
+    catch (e2) { toast(`${key} lässt sich nicht setzen`); }
+  }
+}
+
+async function startLive(i) {
+  stopActive();
+  let o;
+  try { o = await openCam(i); }
+  catch (e) { R.kameras[i].ergebnis = { Fehler: errText(e) }; renderTags(i); toast(errText(e)); return; }
+  active = Object.assign(o, { i, torch: false });
+  renderTags(i);
+  const box = $('#live-' + i);
+  const z = o.caps && o.caps.zoom;
+  const zNow = typeof o.set.zoom === 'number' ? o.set.zoom : (z ? z.min : 1);
+  const torch = R.kameras[i].ergebnis['Licht (Taschenlampe)'] === 'ja';
+  box.innerHTML =
+    `<div class="preview"><video playsinline muted autoplay></video></div>` +
+    (z ? `<div class="hint">Zoom <b id="zv">${fmt(zNow)}×</b> (min ${fmt(z.min)}×, max ${fmt(z.max)}×)</div>
+          <input type="range" id="zr" min="${z.min}" max="${z.max}" step="${z.step || 0.1}" value="${zNow}" aria-label="Zoom">`
+       : `<p class="hint">Zoom lässt sich bei dieser Kamera im Browser nicht steuern.</p>`) +
+    `<div class="row">${torch ? '<button data-torch>Licht an/aus</button>' : ''}
+       <button data-shot>Testfoto</button><button data-stop>Beenden</button></div>
+     <div id="shot-${i}"></div>`;
+  const v = box.querySelector('video');
+  v.srcObject = o.stream;
+  try { await v.play(); } catch (e) { /* Autoplay blockiert – Video startet beim Antippen */ }
+  const zr = box.querySelector('#zr');
+  if (zr) zr.addEventListener('input', () => {
+    const val = +zr.value; $('#zv').textContent = fmt(val) + '×';
+    setConstraint(o.track, 'zoom', val);
+  });
+  renderReport();
+}
+
+function imgInfo(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight, url });
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Bild nicht lesbar')); };
+    img.src = url;
+  });
+}
+
+async function shot() {
+  if (!active) return;
+  const { track, i } = active;
+  let blob = null, how = '';
+  if ('ImageCapture' in window) {
+    try { blob = await new ImageCapture(track).takePhoto(); how = 'ImageCapture'; } catch (e) { /* weiter mit Videobild */ }
+  }
+  if (!blob) {
+    const v = $('#live-' + i + ' video');
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); how = 'Videobild';
+  }
+  try {
+    const inf = await imgInfo(blob);
+    R.kameras[i].foto = `${inf.w}×${inf.h} (${how})`;
+    $('#shot-' + i).innerHTML = `<p class="hint">Testfoto: ${inf.w}×${inf.h} über ${how}</p><img class="shot" src="${inf.url}" alt="Testfoto">`;
+  } catch (e) { toast('Testfoto fehlgeschlagen'); }
+  renderReport();
+}
+
+/* ---------- Systemkamera ---------- */
+async function onFile(ev, quelle) {
+  const f = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  try {
+    const inf = await imgInfo(f);
+    R.system.push({ quelle, w: inf.w, h: inf.h, kb: Math.round(f.size / 1024), typ: f.type || 'unbekannt' });
+    $('#sysResult').innerHTML = `<p class="hint">${esc(quelle)}: ${inf.w}×${inf.h}, ${Math.round(f.size / 1024)} KB</p><img class="shot" src="${inf.url}" alt="Foto">`;
+  } catch (e) { toast('Bild konnte nicht gelesen werden'); }
+  renderReport();
+}
+
+/* ---------- Bericht ---------- */
+function reportText() {
+  const L = [];
+  L.push(`Doku VT – ${VERSION}`, `Gerät: ${$('#devName').value.trim() || '(nicht angegeben)'}`, `Datum: ${new Date().toLocaleString('de-DE')}`, '');
+  L.push('== Browser ==');
+  for (const [k, v] of Object.entries(R.browser)) L.push(`${k}: ${v}`);
+  L.push('', `== Kameras im Browser (${R.kameras.length}) ==`);
+  if (R.zugriff) L.push(`Zugriff: ${R.zugriff}`);
+  if (!R.kameras.length) L.push('(noch nicht gesucht)');
+  R.kameras.forEach(c => {
+    L.push(`${c.nr}. ${c.label}`);
+    if (c.ergebnis) for (const [k, v] of Object.entries(c.ergebnis)) L.push(`   ${k}: ${v}`);
+    else L.push('   (nicht geprüft)');
+    if (c.foto) L.push(`   Testfoto: ${c.foto}`);
+  });
+  L.push('', '== Systemkamera ==');
+  L.push(`0,5× angeboten: ${R.weitwinkel || '(nicht angegeben)'}`);
+  R.system.forEach(s => L.push(`${s.quelle}: ${s.w}×${s.h}, ${s.kb} KB, ${s.typ}`));
+  return L.join('\n');
+}
+function renderReport() { $('#report').textContent = reportText(); }
+
+async function copyReport() {
+  try { await navigator.clipboard.writeText(reportText()); toast('Bericht kopiert'); }
+  catch (e) {
+    const r = document.createRange(); r.selectNodeContents($('#report'));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    toast('Text markiert – bitte manuell kopieren');
+  }
+}
+async function shareReport() {
+  const text = reportText();
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Doku VT Kameratest', text }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  copyReport();
+}
+
+/* ---------- Ereignisse ---------- */
+$('#btnFind').addEventListener('click', findCameras);
+$('#btnAll').addEventListener('click', testAll);
+$('#btnShare').addEventListener('click', shareReport);
+$('#btnCopy').addEventListener('click', copyReport);
+$('#devName').addEventListener('input', renderReport);
+$('#inSys').addEventListener('change', e => onFile(e, 'Systemkamera'));
+$('#inGal').addEventListener('change', e => onFile(e, 'Galerie'));
+$('#camList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.live !== undefined) startLive(+b.dataset.live);
+  else if (b.hasAttribute('data-stop')) stopActive();
+  else if (b.hasAttribute('data-shot')) shot();
+  else if (b.hasAttribute('data-torch') && active) { active.torch = !active.torch; setConstraint(active.track, 'torch', active.torch); }
+});
+document.querySelectorAll('[data-ww]').forEach(b => b.addEventListener('click', () => {
+  R.weitwinkel = b.dataset.ww; $('#wwState').textContent = '→ ' + b.dataset.ww; renderReport();
+}));
+// Kamera freigeben, wenn die Seite in den Hintergrund geht
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopActive(); });
+
+browserInfo();
+renderReport();
+</script>
+</body>
+</html>
