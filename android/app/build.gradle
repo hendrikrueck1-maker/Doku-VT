@@ -28,9 +28,10 @@ android {
     // dem Debug-Schlüssel signiert (nur zum Testen – solche APKs lassen sich nicht über die echte App installieren).
     def keyPw = System.getenv('DOKUVT_KEY_PASSWORD')
     def keyFile = rootProject.file('dokuvt-release.p12')
+    def useReleaseKey = keyPw && keyFile.exists()
     signingConfigs {
         release {
-            if (keyPw && keyFile.exists()) {
+            if (useReleaseKey) {
                 storeFile keyFile
                 storeType 'PKCS12'
                 storePassword keyPw
@@ -43,7 +44,7 @@ android {
         release {
             // Kein Code-Verkleinern: Capacitor-Plugins arbeiten mit Reflection, die APK-Größe ist hier unwichtig
             minifyEnabled false
-            signingConfig (keyPw && keyFile.exists()) ? signingConfigs.release : signingConfigs.debug
+            signingConfig = useReleaseKey ? signingConfigs.release : signingConfigs.debug
         }
     }
 }
