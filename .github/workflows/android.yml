@@ -49,7 +49,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      # Das Android-SDK ist auf den GitHub-Rechnern vorinstalliert; fehlende Plattformen lädt Gradle selbst.
+      - name: Android-SDK prüfen
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms" | tail -3
 
       - name: Version lesen und prüfen
         id: v
