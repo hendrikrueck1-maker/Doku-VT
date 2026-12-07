@@ -1,6 +1,6 @@
 {
   "name": "doku-vt",
-  "version": "2.10.0",
+  "version": "2.10.1",
   "private": true,
   "description": "Doku VT – Android-App (Capacitor) aus derselben index.html wie die Web-App",
   "scripts": {
