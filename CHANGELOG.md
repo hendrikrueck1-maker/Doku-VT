@@ -2,11 +2,14 @@
 
 ## 2.11.1 – 08.12.2026
 
-Korrektur Android-App. Kein Datenbank-Update, Paketformat unverändert, gleicht mit 2.8.x bis 2.11.0 ab. Die Web-App (iPad/iPhone) ist nicht betroffen.
+Korrekturen Android-App: Kamera-Knöpfe und Updates. Kein Datenbank-Update, Paketformat unverändert, gleicht mit 2.8.x bis 2.11.0 ab. Die Web-App (iPad/iPhone) ist nicht betroffen.
 
 - **Behoben – Knöpfe der Kamera unsichtbar (nur Android-App):** In der Cue-Kamera waren Objektive, Auslöser, Cue-Nummer, ±0.1, „Nächster Cue“, Taschenlampe und Belichtung schwarz. Sie ließen sich bedienen, waren aber nicht zu sehen. In der Doku-Kamera fehlten ebenso Objektive und „Geräte-Kamera“. Ursache: Der schwarze Rand, der rund um den Sucher alles abdeckt, lag über den Knöpfen. Jetzt liegen alle Knöpfe darüber.
 - Das kurze Aufleuchten des Suchers beim Auslösen entfällt in der App (es hätte den Rand kurz weggenommen). Rückmeldung gibt weiter der dunkle Verschluss, der Auslöser und die Leiste.
-- **Test:** `test_2110.py` fotografiert jetzt die Knöpfe und prüft, dass sie wirklich gezeichnet sind. Mit 2.11.0 schlagen 10 Prüfungen fehl.
+- **Behoben – Updates kamen in der Android-App nicht an:** Der Hinweis „Neue Version“ erschien nur einmal je App-Start für 15 Sekunden. Android hält die App aber oft tagelang im Speicher – wer den Hinweis verpasst hatte, bekam keinen mehr. Jetzt prüft die App bei jedem Zurückholen (höchstens alle 2 Minuten), zeigt den Hinweis alle 10 Minuten erneut (nicht während Kamera oder Editor) und die Einstellungen zeigen dauerhaft **„Update auf … installieren“**.
+- **Neu – Update direkt in der App:** „Installieren“ lädt die neue Version in der App (mit Prozentanzeige) und öffnet sofort den Android-Installer, dort nur noch „Aktualisieren“ tippen. Kein Umweg mehr über Chrome und den Download-Ordner. Beim ersten Mal fragt Android einmalig nach der Erlaubnis „Unbekannte Apps installieren“ – die App erklärt das und öffnet die richtige Einstellung. Klappt das Laden nicht, bietet die App den bisherigen Weg über den Browser an.
+- **Wichtig:** Das neue Update-Verfahren steckt in der App selbst. Von 2.11.0 auf 2.11.1 also noch einmal wie bisher (Hinweis → Browser → DokuVT.apk öffnen, oder neu installieren). Ab 2.11.1 geht es direkt in der App.
+- **Test:** `test_2110.py` fotografiert jetzt die Knöpfe und prüft, dass sie wirklich gezeichnet sind (mit 2.11.0 schlagen 10 Prüfungen fehl), und prüft das Update mit nachgebautem Installer (Hinweis kommt wieder, Erlaubnis fehlt → Einstellungen, Laden mit Fortschritt, Fehler → Browser). `test_2100.py` setzt vor der „ist aktuell“-Prüfung das gefundene Update zurück.
 
 ## 2.11.0 – 08.12.2026
 

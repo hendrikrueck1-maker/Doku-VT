@@ -172,7 +172,7 @@ async def main():
         t = await A.evaluate("document.getElementById('toasts').innerText")
         ok('Neue Version 2.99.0' in t, f'Update-Hinweis aus dem GitHub-Release ({t.strip()[:60]})')
         ok(await A.evaluate("navigator.serviceWorker ? navigator.serviceWorker.controller === null : true"), 'kein Service Worker in der App')
-        await A.evaluate("Native._last = 0; Native._offered = false")
+        await A.evaluate("Native._last = 0; Native._offered = false; Native.avail = null")
         await A.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'tag_name': 'v2.10.0', 'assets': RELEASE['assets']})))
         await A.evaluate("document.getElementById('toasts').innerHTML=''; SettingsView.open()"); await A.wait_for_timeout(300)
         t = await A.evaluate("document.body.innerText")

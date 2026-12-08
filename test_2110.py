@@ -7,7 +7,8 @@ Capacitor wird wie in test_2100.py nachgebaut (Kamera-Plugin mit Objektiven, Tas
  4. App: Auslöser / „Nächster Cue“ in schneller Folge → Fotos in der richtigen Cue, quadratisch, Cue-Größe
  5. App: Schließen wartet auf laufende Aufnahmen, Kamera aus, App wieder sichtbar
  6. App: Plugin defekt → Browser-Kamera übernimmt; Kamera verweigert → Hinweis + Mediathek
- 7. (2.11.1) Knöpfe sind im App-Modus SICHTBAR – vorher lag der abdeckende Schatten des Suchers darüber (bedienbar, aber schwarz)"""
+ 7. (2.11.1) Knöpfe sind im App-Modus SICHTBAR – vorher lag der abdeckende Schatten des Suchers darüber (bedienbar, aber schwarz)
+ 8. (2.11.1) Update: Hinweis kommt wieder, Installieren lädt in der App und öffnet den Installer, Erlaubnis fehlt → Einstellungen"""
 import asyncio, sys, http.server, threading, functools, os, json, io
 from PIL import Image
 from playwright.async_api import async_playwright
@@ -45,15 +46,27 @@ CAP = """(() => {
       setExposureCompensation: async a => { log('ev', a); },
       capture: async a => { log('capture', a); await new Promise(r => setTimeout(r, window.__capDelay || 60)); return { value: await jpg(1300, 1300), exif: {} }; }
     },
+    ApkUpdate: {
+      _l: [],
+      canInstall: async () => { log('canInstall'); return { allowed: !window.__capFail.noInstall }; },
+      openInstallSettings: async () => { log('installSettings'); },
+      addListener: async (ev, fn) => { const h = { fn, remove: () => { window.Capacitor.Plugins.ApkUpdate._l = window.Capacitor.Plugins.ApkUpdate._l.filter(x => x !== h); } }; window.Capacitor.Plugins.ApkUpdate._l.push(h); return h; },
+      install: async a => { log('install', a); const L = window.Capacitor.Plugins.ApkUpdate._l;
+        for (const p of [25, 50, 100]) { await new Promise(r => setTimeout(r, 80)); L.forEach(h => h.fn({ loaded: p, total: 100 })); }
+        if (window.__capFail.install) throw new Error('HTTP 404'); return { bytes: 5000000 }; }
+    },
     Share: { share: async a => ({}) },
     Filesystem: { writeFile: async a => ({ uri: 'x' }), appendFile: async a => ({}), getUri: async a => ({ uri: 'x' }) }
   } };
 })();"""
 
+REL = [{'tag_name': 'v0.0.1', 'assets': []}]
+NEW = {'tag_name': 'v2.99.0', 'assets': [{'name': 'DokuVT.apk', 'browser_download_url': 'https://github.com/hendrikrueck1-maker/doku-vt/releases/download/v2.99.0/DokuVT.apk'}]}
+
 async def newpage(b, native, w=412, h=915):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block', permissions=['camera'], locale='de-DE', timezone_id='Europe/Berlin')
     if native: await ctx.add_init_script(CAP)
-    await ctx.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'tag_name': 'v0.0.1', 'assets': []})))
+    await ctx.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(REL[0])))
     p = await ctx.new_page(); p._name = 'app' if native else 'web'
     p.on('pageerror', lambda e: ERRS.append((p._name, str(e)[:300])))
     p.on('console', lambda m: ERRS.append((p._name, 'console: ' + m.text[:300])) if m.type == 'error' else None)
@@ -192,6 +205,42 @@ async def main():
         ok(await A.evaluate("document.documentElement.classList.contains('natcam') && !!document.querySelector('.ccam')"), 'nach dem Zurückholen läuft die Kamera wieder')
         await A.click('.ccam [data-a=close]'); await A.wait_for_function("window.__running === false", timeout=10000)
         await ctx.close()
+
+        print('--- 8. Update')
+        REL[0] = NEW
+        ctx, U, lid = await newpage(b, True)
+        await U.evaluate("Native._last = 0; Native._shown = 0; Native.checkUpdate()"); await U.wait_for_timeout(500)
+        t = await U.inner_text('#toasts')
+        ok('Neue Version 2.99.0' in t and 'Installieren' in t, f'Hinweis mit „Installieren“ ({t.strip()[:60]})')
+        await U.evaluate("document.getElementById('toasts').innerHTML = ''")
+        # bis 2.11.0 kam danach nie wieder ein Hinweis, solange die App im Speicher blieb
+        await U.evaluate("Native._last = Date.now() - 3 * 60e3; Native._shown = Date.now() - 11 * 60e3; document.dispatchEvent(new Event('visibilitychange'))"); await U.wait_for_timeout(500)
+        ok('Neue Version 2.99.0' in await U.inner_text('#toasts'), 'Hinweis kommt beim Zurückholen wieder (nach 10 Minuten)')
+        await U.evaluate("document.getElementById('toasts').innerHTML = ''; document.dispatchEvent(new Event('visibilitychange'))"); await U.wait_for_timeout(300)
+        ok('Neue Version' not in await U.inner_text('#toasts'), 'nicht bei jedem Zurückholen sofort wieder')
+        await U.evaluate("SettingsView.open()"); await U.wait_for_timeout(300)
+        ok('Update auf 2.99.0 installieren' in await U.evaluate("document.body.innerText"), 'Einstellungen: „Update auf 2.99.0 installieren“')
+        # Erlaubnis fehlt → Dialog → Einstellungen, nichts geladen
+        await U.evaluate("window.__capFail.noInstall = true")
+        await U.click('[data-apkupd]'); await U.wait_for_timeout(500)
+        ok('Einmalig erlauben' in await U.evaluate("document.body.innerText"), 'ohne Erlaubnis: Erklärung')
+        await U.click('.scrim.dlg button:has-text("Einstellungen öffnen")'); await U.wait_for_timeout(300)
+        ok(len(await calls(U, 'installSettings')) == 1 and not await calls(U, 'install'), 'Android-Einstellung geöffnet, nichts geladen')
+        # Erlaubt → laden mit Fortschritt → Installer
+        await U.evaluate("window.__capFail.noInstall = false; window.__pct = []; new MutationObserver(() => { const e = document.querySelector('.busyov .tx'); if (e) __pct.push(e.textContent); }).observe(document.body, {subtree:true, childList:true, characterData:true})")
+        await U.click('[data-apkupd]'); await U.wait_for_timeout(900)
+        ins = await calls(U, 'install')
+        ok(len(ins) == 1 and ins[0][1]['url'].endswith('/v2.99.0/DokuVT.apk'), f'lädt die APK in der App {ins}')
+        pct = await U.evaluate("window.__pct")
+        ok(any('%' in x for x in pct) and not await U.query_selector('.busyov'), f'Fortschritt angezeigt, danach weg ({pct[-1:] if pct else pct})')
+        ok('Aktualisieren' in await U.inner_text('#toasts'), 'Hinweis „Aktualisieren“ tippen')
+        # Fehler → Dialog mit Alternative
+        await U.evaluate("window.__capFail.install = true; Native.install(); 1"); await U.wait_for_timeout(700)
+        t = await U.evaluate("document.body.innerText")
+        ok('Update nicht geladen' in t and 'HTTP 404' in t and 'Über den Browser' in t, 'Fehler beim Laden → Meldung mit Browser-Alternative')
+        await U.click('.scrim.dlg button:has-text("Abbrechen")'); await U.wait_for_timeout(200)
+        await ctx.close()
+        REL[0] = {'tag_name': 'v0.0.1', 'assets': []}
 
         print('--- 6. Fehlerfälle')
         ctx, F, lid = await newpage(b, True)

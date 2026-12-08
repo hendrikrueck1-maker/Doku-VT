@@ -9712,6 +9712,8 @@ const DiagView = {
 
 /* ---------- Einstellungen ---------- */
 const SettingsView = {
+  /** Eintrag „Nach Update suchen“ / „Update auf … installieren“ in offenen Einstellungen nachführen (ab 2.11.1) */
+  refreshUpd() { const b = document.querySelector('[data-apkupd] .lb'); if (b && b.firstChild) b.firstChild.textContent = Native.avail ? `Update auf ${Native.avail.v} installieren` : 'Nach Update suchen'; },
   open() {
     const sh = Ui.sheet({ title: 'Einstellungen', center: true });
     const v = Settings.v;
@@ -9751,7 +9753,7 @@ const SettingsView = {
       </div>
       <div class="group"><h3>Gerät</h3>
         <button class="item" data-act="name"><span class="lb">Gerätename<small>${Utils.esc(Sync.deviceName())} – wird beim Abgleich angezeigt</small></span>${I('edit')}</button>
-        ${Native.is() ? `<button class="item" data-act="apkupd"><span class="lb">Nach Update suchen<small>Android-App · neue Versionen kommen von GitHub</small></span>${I('download')}</button>` : ''}
+        ${Native.is() ? `<button class="item" data-act="apkupd" data-apkupd><span class="lb">${Native.avail ? `Update auf ${Utils.esc(Native.avail.v)} installieren` : 'Nach Update suchen'}<small>Android-App · neue Versionen kommen von GitHub</small></span>${I('download')}</button>` : ''}
       </div>
       <div class="group"><h3>Daten</h3>
         <button class="item" data-act="sync"><span class="lb">Abgleich & Sicherung</span>${I('arrowR')}</button>
@@ -9961,9 +9963,13 @@ const Native = {
       catch (e2) { if (e2.name !== 'AbortError') Ui.toast('Speichern nicht möglich: ' + (e2.message || e2), 'err'); }
     }
   },
-  /** Neue APK? Fragt das neueste GitHub-Release ab. Es entsteht erst, wenn der Bau fertig ist – vorher wird nichts angeboten. */
+  /** Neue APK? Fragt das neueste GitHub-Release ab. Es entsteht erst, wenn der Bau fertig ist – vorher wird nichts angeboten.
+      Ab 2.11.1: Bis 2.11.0 kam der Hinweis nur EINMAL je App-Start (15 s). Die App bleibt auf Android aber oft tagelang im
+      Speicher – wer den Hinweis verpasste, bekam keinen mehr. Jetzt: Prüfung bei jedem Zurückholen (höchstens alle 2 Minuten),
+      Hinweis erneut nach 10 Minuten, in den Einstellungen dauerhaft „Update installieren“. */
+  avail: null,
   async checkUpdate(manual = false) {
-    if (!manual && (this._offered || Date.now() - (this._last || 0) < 10 * 60e3)) return;   // höchstens alle 10 Minuten
+    if (!manual && Date.now() - (this._last || 0) < 2 * 60e3) { this.offer(); return; }
     this._last = Date.now();
     if (!navigator.onLine) { if (manual) Ui.toast('Kein Internet – Update-Prüfung nicht möglich', 'warn'); return; }
     try {
@@ -9972,13 +9978,55 @@ const Native = {
       const j = await r.json();
       const v = String(j.tag_name || '').replace(/^v/i, ''), a = (j.assets || []).find(x => x.name === this.APK);
       if (v && a && Pwa.newer(v, APP_VERSION)) {
-        this._offered = true;
-        Ui.toast(`Neue Version ${v} verfügbar`, '', { action: { label: 'Herunterladen', fn: () => this.download(a.browser_download_url, v) }, ms: 15000 });
-      } else if (manual) Ui.toast(`Doku VT ist aktuell (${APP_VERSION})`);
+        this.avail = { v, url: a.browser_download_url };
+        if (manual) this.install(); else this.offer();
+      } else { this.avail = null; if (manual) Ui.toast(`Doku VT ist aktuell (${APP_VERSION})`); }
     } catch (e) { if (manual) Ui.toast('Update-Prüfung nicht möglich: ' + (e.message || e), 'warn'); }
+    if (typeof SettingsView !== 'undefined' && SettingsView.refreshUpd) SettingsView.refreshUpd();
+  },
+  /** Hinweis zeigen (höchstens alle 10 Minuten, nicht während Kamera/Editor) */
+  offer() {
+    const a = this.avail; if (!a || Date.now() - (this._shown || 0) < 10 * 60e3) return;
+    if (document.querySelector('.cam, [data-editor]')) return;
+    this._shown = Date.now();
+    Ui.toast(`Neue Version ${a.v} verfügbar`, '', { action: { label: 'Installieren', fn: () => this.install() }, ms: 30000 });
+  },
+  /** Update installieren: APK in der App laden, dann öffnet Android den Installer („Aktualisieren“). Ohne Plugin (ältere APK)
+      oder bei einem Fehler wie bisher über den Browser. */
+  async install() {
+    const a = this.avail; if (!a) return this.checkUpdate(true);
+    if (document.querySelector('[data-editor]')) { Ui.toast('Bitte zuerst den offenen Eintrag speichern.', 'warn'); return; }
+    const P = this.plugin('ApkUpdate');
+    if (!P) return this.download(a.url, a.v);
+    if (this._busy) return;
+    try {
+      const c = await P.canInstall().catch(() => ({ allowed: true }));
+      if (!c.allowed) {
+        const go = await Ui.dialog({ title: 'Einmalig erlauben', message: 'Damit Doku VT sich selbst aktualisieren kann, muss Android das einmal erlauben.\n\nGleich öffnen sich die Einstellungen: „Dieser Quelle vertrauen“ bzw. „Installieren unbekannter Apps zulassen“ einschalten, zurück zur App und noch einmal „Installieren“ tippen.',
+          buttons: [{ label: 'Abbrechen', value: false }, { label: 'Einstellungen öffnen', value: true, cls: 'primary' }] });
+        if (go) await P.openInstallSettings().catch(e => Ui.toast(String(e && e.message || e), 'err'));
+        return;
+      }
+      this._busy = true;
+      const bz = Ui.busy(`Doku VT ${a.v} wird geladen …`);
+      let h = null;
+      try {
+        h = await P.addListener('progress', p => { if (p && p.total > 0) bz.set(`Doku VT ${a.v} wird geladen … ${Math.round(p.loaded / p.total * 100)} %`); });
+      } catch (e) { /* ohne Fortschritt */ }
+      try { await P.install({ url: a.url }); }
+      finally { bz.close(); try { h && h.remove(); } catch (e) { /* egal */ } this._busy = false; }
+      Ui.toast('„Aktualisieren“ tippen – alle Daten bleiben erhalten', '', { ms: 8000 });
+    } catch (e) {
+      this._busy = false;
+      const m = String(e && e.message || e);
+      if (m === 'NOT_ALLOWED') return;
+      const r = await Ui.dialog({ title: 'Update nicht geladen', message: `${m}\n\nAlternativ über den Browser herunterladen und die Datei „DokuVT.apk“ öffnen.`,
+        buttons: [{ label: 'Abbrechen', value: false }, { label: 'Über den Browser', value: true, cls: 'primary' }] });
+      if (r) this.download(a.url, a.v);
+    }
   },
   async download(url, v) {
-    if (document.querySelector('[data-editor]')) { Ui.toast('Bitte zuerst den offenen Eintrag speichern.', 'warn'); this._offered = false; return; }
+    if (document.querySelector('[data-editor]')) { Ui.toast('Bitte zuerst den offenen Eintrag speichern.', 'warn'); return; }
     await Ui.dialog({ title: `Doku VT ${v} installieren`, message: 'Die neue App wird im Browser heruntergeladen. Danach die Datei „DokuVT.apk“ öffnen und „Aktualisieren“ tippen.\n\nAlle Daten auf diesem Gerät bleiben erhalten.' });
     location.href = url;                 // fremde Adressen öffnet die App im Browser (Chrome lädt die APK herunter)
   }

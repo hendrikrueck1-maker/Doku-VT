@@ -250,6 +250,11 @@ Vorbereitung: Datei auf GitHub Pages legen (https) und jeweils in Safari bzw. Ch
 - [ ] Gleichzeitig auf zwei Geräten denselben Eintrag ändern, unterschiedliche Felder: Beide Änderungen bleiben erhalten.
 - [ ] Auf A löschen, abgleichen: Der Eintrag ist auch auf B weg und taucht nicht wieder auf.
 
+**2.11.1 – Android-App: Knöpfe und Update – Pixel**
+- [ ] Cue- und Doku-Kamera: Objektive, Auslöser, Cue-Nummer, ±0.1, „Nächster Cue“, Taschenlampe, Belichtung sind sichtbar (nicht nur bedienbar).
+- [ ] Nächstes Update (2.11.2 o. ä.): Hinweis „Neue Version“ → „Installieren“. Beim ersten Mal Erlaubnis „Unbekannte Apps installieren“ für Doku VT einschalten, zurück, nochmal „Installieren“ → Prozentanzeige → Android-Installer → „Aktualisieren“. Daten sind danach alle da.
+- [ ] Hinweis weggewischt: App 10 Minuten später aus dem Hintergrund holen → Hinweis kommt wieder; Einstellungen → Gerät zeigt „Update auf … installieren“.
+
 **2.11.0 – Cue-Kamera in der Android-App – Pixel (plus Gegenprobe iPad)**
 - [ ] Pixel, Android-App: Cue-Liste → Kamera. Über dem Auslöser stehen 0,5× / 1× / 2×, das Bild liegt genau im quadratischen Sucher.
 - [ ] 0,5× antippen → Weitwinkel, 2× → Ausschnitt. Kamera schließen und wieder öffnen → das zuletzt gewählte Objektiv ist wieder aktiv. Doku-Kamera startet trotzdem mit 1×.
