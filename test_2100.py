@@ -51,7 +51,7 @@ CAP = """(() => {
   } };
 })();"""
 
-RELEASE = {'tag_name': 'v2.11.0', 'assets': [{'name': 'DokuVT.apk', 'browser_download_url': 'https://github.com/hendrikrueck1-maker/doku-vt/releases/download/v2.11.0/DokuVT.apk'}]}
+RELEASE = {'tag_name': 'v2.99.0', 'assets': [{'name': 'DokuVT.apk', 'browser_download_url': 'https://github.com/hendrikrueck1-maker/doku-vt/releases/download/v2.99.0/DokuVT.apk'}]}
 
 async def newpage(b, native, w=412, h=915):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block', permissions=['camera'], locale='de-DE', timezone_id='Europe/Berlin')
@@ -170,7 +170,7 @@ async def main():
         print('--- 5. Update und Einstellungen')
         await A.evaluate("Native._last = 0; Native._offered = false; Native.checkUpdate()"); await A.wait_for_timeout(500)
         t = await A.evaluate("document.getElementById('toasts').innerText")
-        ok('Neue Version 2.11.0' in t, f'Update-Hinweis aus dem GitHub-Release ({t.strip()[:60]})')
+        ok('Neue Version 2.99.0' in t, f'Update-Hinweis aus dem GitHub-Release ({t.strip()[:60]})')
         ok(await A.evaluate("navigator.serviceWorker ? navigator.serviceWorker.controller === null : true"), 'kein Service Worker in der App')
         await A.evaluate("Native._last = 0; Native._offered = false")
         await A.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'tag_name': 'v2.10.0', 'assets': RELEASE['assets']})))
