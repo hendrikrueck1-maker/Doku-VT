@@ -6,8 +6,10 @@ Capacitor wird wie in test_2100.py nachgebaut (Kamera-Plugin mit Objektiven, Tas
  3. App: Objektiv wird gemerkt und beim nächsten Öffnen wieder eingestellt
  4. App: Auslöser / „Nächster Cue“ in schneller Folge → Fotos in der richtigen Cue, quadratisch, Cue-Größe
  5. App: Schließen wartet auf laufende Aufnahmen, Kamera aus, App wieder sichtbar
- 6. App: Plugin defekt → Browser-Kamera übernimmt; Kamera verweigert → Hinweis + Mediathek"""
-import asyncio, sys, http.server, threading, functools, os, json
+ 6. App: Plugin defekt → Browser-Kamera übernimmt; Kamera verweigert → Hinweis + Mediathek
+ 7. (2.11.1) Knöpfe sind im App-Modus SICHTBAR – vorher lag der abdeckende Schatten des Suchers darüber (bedienbar, aber schwarz)"""
+import asyncio, sys, http.server, threading, functools, os, json, io
+from PIL import Image
 from playwright.async_api import async_playwright
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -65,6 +67,13 @@ async def calls(p, name=None):
     c = await p.evaluate("window.__calls || []")
     return [x for x in c if name is None or x[0] == name]
 
+async def visible(p, sel):
+    """Ist das Element wirklich gezeichnet? Ausschnitt fotografieren und auf helle Pixel prüfen (Treffertests übersehen Schatten)."""
+    box = await p.evaluate(f"(() => {{ const e = document.querySelector({json.dumps(sel)}); if (!e || !e.offsetWidth) return null; const r = e.getBoundingClientRect(); return {{x:r.left, y:r.top, width:r.width, height:r.height}}; }})()")
+    if not box: return False
+    im = Image.open(io.BytesIO(await p.screenshot(clip=box))).convert('L')
+    return max(im.getdata()) > 90
+
 async def idle(p):
     await p.wait_for_function('CueCam.pending()===0 && !CueCam.busy', timeout=20000); await p.wait_for_timeout(200)
 
@@ -109,6 +118,9 @@ async def main():
         ok(r['torch'] and not r['flip'], 'Taschenlampe da, kein „Nächstes Objektiv“ (Knöpfe reichen)')
         ok(r['ev'] and '0' in r['evt'], f'Belichtung einstellbar ({r["evt"]})')
         ok(not r['video'] and r['shutter'], 'kein Browser-Video, Auslöser bereit')
+        print('--- 7. Knöpfe sichtbar')
+        for sel in ['.ccam .shutter', '.ccam .camlist', '.ccam .cnr', '.ccam [data-a=next]', '.ccam .cstep', '.ccam [data-a=torch]', '.ccam .cexp', '.ccam .cstat', '.ccam .top']:
+            ok(await visible(A, sel), f'Cue-Kamera: {sel} sichtbar')
         await A.click('.ccam .camlist button:has-text("2×")'); await A.wait_for_timeout(200)
         z = await calls(A, 'zoom')
         ok(z and z[-1][1]['level'] == 2, f'2× schaltet um {z[-1:]}')
@@ -168,6 +180,8 @@ async def main():
         await A.evaluate("window.__cd = Camera.open({abt:'L',kat:'A',title:'T',onShot:p=>{p.catch(()=>{})},forceApp:true}); 1")
         await A.wait_for_function("window.__running === true", timeout=10000); await A.wait_for_timeout(300)
         ok(len(await calls(A, 'zoom')) == n1 and await A.evaluate("document.querySelector('.cam .camlist button[aria-pressed=true]').textContent") == '1×', 'Doku-Kamera unabhängig davon bei 1×')
+        for sel in ['.cam .shutter', '.cam .camlist', '.cam [data-a=torch]', '.cam [data-a=file]', '.cam .camsys .tbtn']:
+            ok(await visible(A, sel), f'Doku-Kamera: {sel} sichtbar')
         await A.click('.cam [data-a=close]'); await A.wait_for_function("window.__running === false", timeout=10000)
         # Hintergrund: Kamera aus, beim Zurückkommen wieder an
         await A.click('[data-cact=cam]'); await A.wait_for_function("window.__running === true", timeout=10000); await A.wait_for_timeout(200)
