@@ -1291,7 +1291,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.10.2';
+const APP_VERSION = '2.11.0';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -2523,6 +2523,7 @@ const Settings = {
     zustandKeys: REQ_ZUSTAND.slice(),               // Zustand-Schnelltasten der Requisite (ab 2.5.0)
     reqView: 'einrichten',                          // zuletzt gewählte Requisite-Ansicht: einrichten | ablauf | personen
     cueCamId: '',                                   // Objektiv der Cue-Kamera (ab 2.8.0, getrennt von der Doku-Kamera – vom FOH oft Tele)
+    cueZoom: 1,                                     // Android-App (ab 2.11.0): zuletzt gewähltes Objektiv der Cue-Kamera (0,5× / 1× / 2× …)
     depts: ['L'],                                   // Abteilungen, die DIESES Gerät dokumentiert (bestehende Installationen: nur Licht)
     allDeptShows: []                                // Gastspiel-Schalter (ab 2.9.0): Veranstaltungen, die HIER mit allen ihren Abteilungen erscheinen
   },
@@ -8635,19 +8636,35 @@ const CueCam = {
     if (free) return { nr: free.f.nr, cueId: free.id };
     return { nr: cs.length ? Cues.nextAfter(listId, cs[cs.length - 1].f.nr) : '1', cueId: null };
   },
-  /** Warteschlange abarbeiten: komprimieren, Foto (und bei Bedarf die neue Cue) in einer Transaktion speichern */
+  /** Bild → quadratischer Canvas in Cue-Größe (Mitte, transparente Flächen weiß) */
+  square(src, w, h) {
+    const s = Math.min(w, h), size = Math.min(s, CUE_PX);
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+    g.drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, size, size);
+    return c;
+  },
+  /** JPEG der nativen Kamera (Android-App, ab 2.11.0) → Canvas, damit es denselben Weg geht wie ein Browser-Bild */
+  async blobCanvas(blob) {
+    const src = await Photo.decode(new File([blob], `cue_${Date.now()}.jpg`, { type: 'image/jpeg' }));
+    try { return this.square(src.el, src.w, src.h); } finally { src.close(); }
+  },
+  /** Warteschlange abarbeiten: komprimieren, Foto (und bei Bedarf die neue Cue) in einer Transaktion speichern.
+      Ein Auftrag bringt entweder den fertigen Canvas mit (Browser-Kamera, Mediathek) oder – in der Android-App –
+      mk(): die laufende native Aufnahme, die erst hier in einen Canvas umgewandelt wird. */
   async pump() {
     if (this.busy) return; this.busy = true;
     while (this.queue.length) {
       const j = this.queue[0]; let ok = false, p = null;
       try {
+        if (!j.c) j.c = await j.mk();
         p = await Photo.fromCanvas(j.c, CUE_Q);
         const img = Rec.create({ listId: j.listId }, { cueId: j.cueId, ord: j.ord, b: p.b, o: '', w: p.w, h: p.h, notiz: '', hinweis: '', del: false });
         const cues = j.rec && !Repo.cues.has(j.rec.id) ? [j.rec] : [];
         await Repo._write({ cues, cueimgs: [img], fulls: [{ id: p.b, d: p.full }], thumbs: [{ id: p.b, d: p.thumb }] });
         ok = true;
       } catch (err) { console.error(err); if (!this.errShown) { this.errShown = true; App.error(err); } }
-      finally { j.c.width = j.c.height = 0; this.queue.shift(); try { j.after && j.after(ok, p); } catch (e) { console.error(e); } }
+      finally { if (j.c) j.c.width = j.c.height = 0; this.queue.shift(); try { j.after && j.after(ok, p); } catch (e) { console.error(e); } }
       await Utils.sleep(0);
     }
     this.busy = false; this.errShown = false;
@@ -8663,8 +8680,11 @@ const CueCam = {
       const urls = [];
       let stream = null, torch = false, devices = [], curId = Settings.v.cueCamId || '', ev = null, zoom = null, zoomCur = 1, wl = null;
       let done = 0, failed = 0, closed = false, switched = false;
+      // Android-App (ab 2.11.0): native Kamera mit allen Objektiven wie bei der Doku-Kamera. Fällt sie aus, übernimmt die
+      // Browser-Kamera. In der Web-App (iPad/iPhone) ist nat immer false – dort bleibt alles wie bisher.
+      let nat = NatCam.available(), natOn = false, natZooms = [];
       const el = document.createElement('div');
-      el.className = 'cam ccam'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Cue-Kamera'); el.dataset.abt = 'L';
+      el.className = 'cam ccam' + (nat ? ' nat' : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Cue-Kamera'); el.dataset.abt = 'L';
       el.innerHTML = `
         <div class="top">
           <button class="tbtn" data-a="close" aria-label="Kamera schließen">${I('close')}</button>
@@ -8724,6 +8744,7 @@ const CueCam = {
         const d = document.createElement('div'); d.className = 'cth'; d.innerHTML = `<span>${esc(label)}</span>`;
         strip.appendChild(d); strip.scrollLeft = strip.scrollWidth; return d;
       };
+      const snapTo = (th, snap) => { if (snap && !closed && !th.querySelector('img')) { const im0 = document.createElement('img'); im0.alt = ''; im0.src = snap; im0.className = 'snap'; th.prepend(im0); } };
 
       /* ---- Aufnahme ---- */
       const grab = () => {
@@ -8734,8 +8755,14 @@ const CueCam = {
         return c;
       };
       const shoot = (next, canvas = null) => {
+        if (!canvas && nat && !natOn) return;                // native Kamera startet noch
         if (next) target = { nr: nextOf(target.nr), cueId: null };
-        const c = canvas || grab(); if (!c) { upd(); return; }
+        let c = canvas, mk = null, shot = null;
+        if (!c && nat) {
+          // Android-App: sofort auslösen (der Moment zählt), umgewandelt und gespeichert wird in der Warteschlange
+          shot = NatCam.capture(CUE_PX);
+          mk = () => shot.then(b => CueCam.blobCanvas(b)).then(cv => { snapTo(th, Camera.snapUrl(cv, 120)); return cv; });
+        } else if (!c) { c = grab(); if (!c) { upd(); return; } }
         const key = Cues.norm(target.nr);
         let cid = cueIdOf(target.nr), rec = null;
         if (!cid) { rec = Cues.newCue(listId, target.nr); fresh.set(key, rec); cid = rec.id; }
@@ -8745,7 +8772,7 @@ const CueCam = {
         const label = target.nr + Cues.letter(countOf(cid));
         pendBy.set(cid, (pendBy.get(cid) || 0) + 1);
         const th = addThumb(label);
-        CueCam.queue.push({ c, listId, cueId: cid, rec, ord, after: (ok, p) => {
+        CueCam.queue.push({ c, mk, listId, cueId: cid, rec, ord, after: (ok, p) => {
           pendBy.set(cid, Math.max(0, (pendBy.get(cid) || 1) - 1));
           if (ok) { done++; if (!closed) { const u = Thumbs.local(p.thumb); urls.push(u); const old = th.querySelector('img.snap'); const im = old || document.createElement('img'); im.alt = ''; im.src = u; im.classList.remove('snap'); if (!old) th.prepend(im); } }
           else { failed++; th.classList.add('err'); }
@@ -8753,10 +8780,12 @@ const CueCam = {
           if (closed && !CueCam.queue.length) Ui.toast(failed ? `${failed} Cue-Foto(s) konnten nicht gespeichert werden` : `${done} Cue-Fotos gespeichert`, failed ? 'err' : '');
         } });
         vf.classList.remove('go'); void vf.offsetWidth; vf.classList.add('go');      // dezentes Zeichen statt weißem Blitz
-        // ab 2.9.1: Verschluss + Bild fliegt in die Leiste (sofort sichtbar, bevor es gespeichert ist)
-        const snap = Camera.snapUrl(c, 120);
-        if (snap && !th.querySelector('img')) { const im0 = document.createElement('img'); im0.alt = ''; im0.src = snap; im0.className = 'snap'; th.prepend(im0); }
-        Camera.shotFx(el, vf, snap, th);
+        // ab 2.9.1: Verschluss + Bild fliegt in die Leiste (sofort sichtbar, bevor es gespeichert ist).
+        // Native Kamera: Das Bild kommt erst nach der Aufnahme – Verschluss sofort, Vorschau in der Leiste, sobald es da ist.
+        const snap = c ? Camera.snapUrl(c, 120) : '';
+        snapTo(th, snap);
+        Camera.shotFx(el, vf, snap, c ? th : null);
+        if (shot) shot.catch(e => { if (!closed) Ui.toast('Foto fehlgeschlagen: ' + (e && e.message || e), 'err'); });
         if (navigator.vibrate) navigator.vibrate(15);
         upd(); CueCam.pump();
       };
@@ -8768,18 +8797,14 @@ const CueCam = {
           let src = null;
           try {
             src = await Photo.decode(sn.file);      // wie bei den Doku-Fotos (ab 2.8.1): kein Hängen, HEIF-Hinweis
-            const { w, h } = src, s = Math.min(w, h), size = Math.min(s, CUE_PX);
-            const c = document.createElement('canvas'); c.width = c.height = size;
-            const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);       // transparente PNG auf Weiß (ab 2.8.3)
-            g.drawImage(src.el, (w - s) / 2, (h - s) / 2, s, s, 0, 0, size, size);
-            shoot(false, c);
+            shoot(false, CueCam.square(src.el, src.w, src.h));       // transparente PNG auf Weiß (ab 2.8.3)
           } catch (e) { Photo.logFail(f, e); e.fileName = f.name; Photo.report(e); }
           finally { if (src) src.close(); Photo._snapUsed -= sn.bytes; }
         }
       };
 
       /* ---- Kamera ---- */
-      const stopS = () => { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; };
+      const stopS = () => { if (natOn) { natOn = false; NatCam.stop(); } if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; };
       const lock = async () => { try { if (!closed && !document.hidden && navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } };
       const unlock = () => { try { wl && wl.release(); } catch (e) { /* egal */ } wl = null; };
       const fail = text => {
@@ -8787,9 +8812,11 @@ const CueCam = {
         msg.innerHTML = `<p>${esc(text)}</p><p><button class="tbtn done" data-a="file">${I('image')} Foto aus Mediathek / System-Kamera</button></p>`;
         el.querySelector('.shutter').classList.add('hidden'); el.querySelector('.cnext').classList.add('hidden');
       };
+      const zbtn = z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${String(Math.round(z * 10) / 10).replace('.', ',')}×</button>`;
       const renderCams = () => {
         let html = '';
-        if (devices.length > 1) html = devices.map(d => `<button data-cam="${esc(d.deviceId)}" aria-pressed="${d.deviceId === curId}">${esc(d.name)}</button>`).join('');
+        if (nat) html = natZooms.length > 1 ? natZooms.map(zbtn).join('') : '';
+        else if (devices.length > 1) html = devices.map(d => `<button data-cam="${esc(d.deviceId)}" aria-pressed="${d.deviceId === curId}">${esc(d.name)}</button>`).join('');
         else if (zoom) {
           const steps = [zoom.min, 1].filter(z => z >= zoom.min - 1e-6 && z <= zoom.max + 1e-6);
           if (steps.length > 1) html = steps.map(z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${String(Math.round(z * 10) / 10).replace('.', ',')}×</button>`).join('');
@@ -8801,8 +8828,38 @@ const CueCam = {
         const row = el.querySelector('.cexp'); row.classList.toggle('hidden', !ev);
         if (ev) el.querySelector('[data-ev]').textContent = 'Belichtung ' + (ev.cur > 0 ? '+' : '') + String(Math.round(ev.cur * 10) / 10).replace('.', ',');
       };
+      const showCam = () => {
+        msg.classList.add('hidden'); vf.classList.remove('hidden');
+        el.querySelector('.shutter').classList.remove('hidden'); el.querySelector('.cnext').classList.remove('hidden');
+      };
+      /* Android-App: native Kamera, zuletzt gewähltes Objektiv wieder einstellen (vom FOH meist dasselbe) */
+      const startNative = async () => {
+        showCam();
+        try {
+          await NatCam.start(vf);
+          if (closed || document.hidden) { NatCam.stop(); return; }
+          natOn = true; zoomCur = 1;
+          natZooms = await NatCam.zooms();
+          const want = +Settings.v.cueZoom || 1;
+          if (Math.abs(want - 1) > 0.01 && natZooms.some(z => Math.abs(z - want) < 0.01)) {
+            try { await NatCam.setZoom(want); zoomCur = want; } catch (e) { /* bleibt 1× */ }
+          }
+          torch = false; torchBtn.setAttribute('aria-pressed', 'false'); torchBtn.classList.toggle('hidden', !(await NatCam.hasTorch()));
+          ev = await NatCam.ev(); renderEv();
+          renderCams();
+          NatCam._follow(vf);                                  // Objektiv-/Belichtungsleiste verschiebt den Sucher → Bild sofort nachführen
+        } catch (e) {
+          if (closed) return;
+          if (e && e.name === 'NotAllowedError') return fail('Der Kamerazugriff wurde verweigert. Du kannst ihn in den Android-Einstellungen (Apps → Doku VT → Berechtigungen) erlauben – oder Fotos aus der Mediathek nehmen.');
+          console.warn('Native Kamera nicht verfügbar', e);
+          nat = false; natOn = false; el.classList.remove('nat'); NatCam.stop();
+          Ui.toast('Kamera der App nicht verfügbar – Browser-Kamera wird genutzt', 'warn');
+          return start();
+        }
+      };
       const start = async () => {
         stopS();
+        if (nat) return startNative();
         if (!Camera.supported()) return fail('Live-Kamera ist hier nicht verfügbar (die Seite muss über https oder als installierte App laufen).');
         const base = { width: { ideal: 1920 }, height: { ideal: 1920 } };
         const get = v => navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign({}, base, v) });
@@ -8810,8 +8867,7 @@ const CueCam = {
           try { stream = await get(curId ? { deviceId: { exact: curId } } : { facingMode: { ideal: 'environment' } }); }
           catch (e) { if (!curId || e.name === 'NotAllowedError') throw e; curId = ''; stream = await get({ facingMode: { ideal: 'environment' } }); }
           if (closed) { stopS(); return; }
-          video.srcObject = stream; msg.classList.add('hidden'); vf.classList.remove('hidden');
-          el.querySelector('.shutter').classList.remove('hidden'); el.querySelector('.cnext').classList.remove('hidden');
+          video.srcObject = stream; showCam();
           await video.play().catch(() => {});
           const tr = stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {}, caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
           if (st.deviceId) curId = st.deviceId;
@@ -8845,6 +8901,11 @@ const CueCam = {
         if (b.dataset.cam) { if (b.dataset.cam !== curId) { curId = b.dataset.cam; start(); } return; }
         if (b.dataset.zoom) {
           const z = +b.dataset.zoom, tr = stream && stream.getVideoTracks()[0];
+          if (nat) {
+            if (natOn) NatCam.setZoom(z).then(() => { zoomCur = z; renderCams(); if (z !== Settings.v.cueZoom) Settings.set({ cueZoom: z }).catch(() => {}); })
+              .catch(() => Ui.toast('Objektiv nicht verfügbar', 'warn'));
+            return;
+          }
           if (tr) tr.applyConstraints({ advanced: [{ zoom: z }] }).then(() => { zoomCur = z; renderCams(); }).catch(() => Ui.toast('Zoom nicht verfügbar', 'warn'));
           return;
         }
@@ -8856,11 +8917,13 @@ const CueCam = {
         else if (a === 'flip') { if (devices.length > 1) { const i = devices.findIndex(d => d.deviceId === curId); curId = devices[(i + 1) % devices.length].deviceId; start(); } }
         else if (a === 'torch') {
           torch = !torch; b.setAttribute('aria-pressed', torch);
+          if (nat) { if (natOn) NatCam.torch(torch).catch(() => Ui.toast('Taschenlampe nicht verfügbar', 'warn')); return; }
           const tr = stream && stream.getVideoTracks()[0];
           tr && tr.applyConstraints({ advanced: [{ torch }] }).catch(() => Ui.toast('Taschenlampe nicht verfügbar', 'warn'));
         } else if (a === 'ev-' || a === 'ev+') {
           if (!ev) return;
           const v = Math.min(ev.max, Math.max(ev.min, ev.cur + (a === 'ev+' ? 1 : -1) * Math.max(ev.step, 0.3)));
+          if (nat) { if (natOn) NatCam.setEv(v).then(() => { ev.cur = v; renderEv(); }).catch(() => Ui.toast('Belichtung lässt sich nicht ändern', 'warn')); return; }
           const tr = stream && stream.getVideoTracks()[0];
           if (tr) tr.applyConstraints({ advanced: [{ exposureMode: 'continuous', exposureCompensation: v }] }).then(() => { ev.cur = v; renderEv(); }).catch(() => Ui.toast('Belichtung lässt sich nicht ändern', 'warn'));
         } else if (a === 'nr+' || a === 'nr-') {
@@ -9835,7 +9898,7 @@ const Demo = {
 const Native = {
   /* Android-App (ab 2.10.0): Dieselbe index.html läuft als Web-App (iPad/iPhone, Browser) UND in der Android-App (Capacitor).
      Hier steckt alles, was nur in der App anders ist. Im Browser tut dieses Modul nichts.
-     • Kamera mit allen Objektiven (Weitwinkel 0,5×, Tele) → NatCam
+     • Kamera mit allen Objektiven (Weitwinkel 0,5×, Tele) → NatCam – Doku-Kamera (ab 2.10.0) und Cue-Kamera (ab 2.11.0)
      • Teilen und Speichern von Dateien (PDF, Sicherung, Sync-Paket) über Android statt Web-Share/Download
      • Updates: neue APK aus den GitHub-Releases statt Service Worker                                                        */
   REPO: 'hendrikrueck1-maker/doku-vt', APK: 'DokuVT.apk',
@@ -9952,6 +10015,16 @@ const NatCam = {
   async hasTorch() { try { const r = await this.P().getSupportedFlashModes(); return (r && r.result || []).includes('torch'); } catch (e) { return false; } },
   setZoom(level) { return this.P().setZoom({ level }); },
   torch(on) { return this.P().setFlashMode({ flashMode: on ? 'torch' : 'off' }); },
+  /** Belichtungskorrektur (ab 2.11.0, Cue-Kamera): {min, max, step, cur} oder null, wenn das Gerät keine anbietet */
+  async ev() {
+    try {
+      const r = await this.P().getExposureCompensationRange();
+      if (!r || !(+r.max > +r.min)) return null;
+      let cur = 0; try { const c = await this.P().getExposureCompensation(); cur = +(c && c.value) || 0; } catch (e) { /* 0 */ }
+      return { min: +r.min, max: +r.max, step: +r.step || 0.5, cur };
+    } catch (e) { return null; }
+  },
+  setEv(value) { return this.P().setExposureCompensation({ value }); },
   /** Foto auslösen → JPEG-Blob (wie auf dem Bildschirm zu sehen, also quadratisch) */
   capture(maxPx) {
     const p = this._cap.then(async () => {

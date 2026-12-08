@@ -1,5 +1,16 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.11.0 – 08.12.2026
+
+Cue-Kamera mit allen Objektiven in der Android-App. Kein Datenbank-Update, Paketformat unverändert. **2.11.0 gleicht ohne Einschränkung mit 2.10.x, 2.9.x und 2.8.x ab.** Die Web-App auf iPad und iPhone bleibt unverändert.
+
+- **Neu – Cue-Kamera nativ (nur Android-App):** Die Cue-Kamera nutzt jetzt wie die Doku-Kamera die Android-Kamera (CameraX). Über dem Auslöser stehen die Objektive als Knöpfe (z. B. 0,5× / 1× / 2×). Umschalten geht direkt in der Cue-Kamera, ein Wechsel in die Kamera-App ist nicht mehr nötig. Taschenlampe und Belichtung (− / +) funktionieren wie gewohnt.
+- **Objektiv wird gemerkt:** Die Cue-Kamera öffnet mit dem zuletzt gewählten Objektiv (vom FOH meist dasselbe). Die Doku-Kamera hat ihr eigenes Objektiv und startet weiter mit 1×.
+- **Schnelle Folge:** Auslöser und „Nächster Cue“ lösen sofort aus. Die Leiste zeigt gleich die Cue-Nummer mit Buchstaben, das Vorschaubild erscheint, sobald die Aufnahme fertig ist. Schnell hintereinander getippte Fotos werden nacheinander aufgenommen, keines geht verloren. „Fertig“ wartet auf die laufende Aufnahme.
+- **Ausfallsicher:** Startet die native Kamera nicht, übernimmt die Browser-Kamera. Bei verweigertem Kamerazugriff erscheint ein Hinweis auf die Android-Einstellungen, Fotos aus der Mediathek gehen weiter.
+- **Web-App (iPad/iPhone):** unverändert. Der Browser gibt dort nicht alle Objektive frei, deshalb bleibt es bei der bisherigen Browser-Kamera.
+- **Test:** `test_2110.py` (Cue-Kamera mit nachgebautem Capacitor: Web-App unverändert, Objektive/Taschenlampe/Belichtung, Objektiv gemerkt, schnelle Folge, Schließen während der Aufnahme, Hintergrund, Fehlerfälle). `test_2100.py` nimmt für den Update-Hinweis jetzt Version 2.99.0. Alle übrigen Tests laufen unverändert durch.
+
 ## 2.10.2 – 07.12.2026
 
 - **Zurückgenommen – Service Worker:** Die Änderung aus 2.10.0 (nur noch die App-Seite selbst aus dem Cache) ist rückgängig gemacht. Jeder Seitenaufruf bekommt wieder die App aus dem Cache, genau wie bis 2.9.2. Anlass: Auf dem iPad startete die Web-App nach dem Update nur noch mit Internet. `kameratest.html` öffnet dadurch wieder die App (wie vor 2.10.0).
