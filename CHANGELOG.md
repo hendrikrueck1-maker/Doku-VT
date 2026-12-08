@@ -1,5 +1,13 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.11.1 – 08.12.2026
+
+Korrektur Android-App. Kein Datenbank-Update, Paketformat unverändert, gleicht mit 2.8.x bis 2.11.0 ab. Die Web-App (iPad/iPhone) ist nicht betroffen.
+
+- **Behoben – Knöpfe der Kamera unsichtbar (nur Android-App):** In der Cue-Kamera waren Objektive, Auslöser, Cue-Nummer, ±0.1, „Nächster Cue“, Taschenlampe und Belichtung schwarz. Sie ließen sich bedienen, waren aber nicht zu sehen. In der Doku-Kamera fehlten ebenso Objektive und „Geräte-Kamera“. Ursache: Der schwarze Rand, der rund um den Sucher alles abdeckt, lag über den Knöpfen. Jetzt liegen alle Knöpfe darüber.
+- Das kurze Aufleuchten des Suchers beim Auslösen entfällt in der App (es hätte den Rand kurz weggenommen). Rückmeldung gibt weiter der dunkle Verschluss, der Auslöser und die Leiste.
+- **Test:** `test_2110.py` fotografiert jetzt die Knöpfe und prüft, dass sie wirklich gezeichnet sind. Mit 2.11.0 schlagen 10 Prüfungen fehl.
+
 ## 2.11.0 – 08.12.2026
 
 Cue-Kamera mit allen Objektiven in der Android-App. Kein Datenbank-Update, Paketformat unverändert. **2.11.0 gleicht ohne Einschränkung mit 2.10.x, 2.9.x und 2.8.x ab.** Die Web-App auf iPad und iPhone bleibt unverändert.
