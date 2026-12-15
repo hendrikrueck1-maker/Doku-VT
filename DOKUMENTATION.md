@@ -356,6 +356,7 @@ Vorbereitung: Datei auf GitHub Pages legen (https) und jeweils in Safari bzw. Ch
 - [ ] Neue Version hochladen (`APP_VERSION`, `sw.js`, `version.json` erhöhen): Der Hinweis „Aktualisieren“ erscheint, danach ist die neue Version aktiv.
 - [ ] 2.12.0: *Einstellungen → Gerät → Nach Update suchen* meldet „ist aktuell“ bzw. bietet die neue Version an (iPad und iPhone).
 - [ ] 2.12.0 (Android-App): Neuer Eintrag → Foto: Der Sucher zeigt das Kamerabild, nach „Fertig“ ist der Eintrag mit Foto wieder da.
+- [ ] 2.13.0 (Android-App): Pixel 6 Pro zeigt 0,7/1/4, Pixel 8 Pro 0,5/1/5. Auf Tele schalten und die Hauptlinse mit dem Finger abdecken: Das Bild bleibt frei. Foto auslösen, danach zurück auf 1×. In der Diagnose steht „echte Linse aktiv“.
 - [ ] 2.12.0: Bearbeiten an → zurück zu den Veranstaltungen → andere Doku öffnen: Ansicht.
 - [ ] Diagnose: Speicher, dauerhafter Speicher, offene Änderungen, Protokoll.
 

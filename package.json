@@ -1,20 +1,22 @@
 {
   "name": "doku-vt",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "private": true,
   "description": "Doku VT – Android-App (Capacitor) aus derselben index.html wie die Web-App",
   "scripts": {
     "build:www": "node tools/build-www.mjs",
-    "sync": "npm run build:www && npx cap sync android"
+    "sync": "npm run build:www && npx cap sync android",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",
     "@capacitor/core": "^9.1.0",
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/share": "^9.0.2",
-    "@capgo/camera-preview": "^8.15.8"
+    "@capgo/camera-preview": "8.15.8"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.1.0"
+    "@capacitor/cli": "^9.1.0",
+    "patch-package": "8.0.1"
   }
 }

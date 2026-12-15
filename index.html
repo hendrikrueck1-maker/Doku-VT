@@ -692,6 +692,8 @@ button.item:hover{background:var(--surf2)}
 .cam .camlist{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:560px;padding:4px 12px}
 .cam .camlist button{border:0;min-height:40px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:600}
 .cam .camlist button[aria-pressed="true"]{background:#fff;color:#000}
+.cam .camlist button.busy{opacity:.45}
+.cam .camlist button small{font-size:11px;font-weight:600;opacity:.75}
 .cam .vf video{width:100%;height:100%;object-fit:cover}
 /* Android-App (ab 2.10.0): Das Kamerabild liegt NATIV hinter der Web-Ansicht. Der Sucher wird durchsichtig, alles drumherum
    deckt ein großer Schatten ab; die übrige App ist solange unsichtbar (sonst schiene sie durch das Loch). */
@@ -1300,7 +1302,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.12.0';
+const APP_VERSION = '2.13.0';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -2907,7 +2909,7 @@ const Camera = {
       if (nat) el.classList.add('nat');
       const renderCams = () => {
         let html = '';
-        if (nat) html = natZooms.length > 1 ? natZooms.map(z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${String(Math.round(z * 10) / 10).replace('.', ',')}×</button>`).join('') : '';
+        if (nat) html = natZooms.length > 1 ? natZooms.map(z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${NatCam.btn(z)}</button>`).join('') : '';
         else if (devices.length > 1) html = devices.map(d => `<button data-cam="${Utils.esc(d.deviceId)}" aria-pressed="${d.deviceId === curId}">${Utils.esc(d.name)}</button>`).join('');
         else if (zoom) {
           const steps = [zoom.min, 1].filter(z => z >= zoom.min - 1e-6 && z <= zoom.max + 1e-6);
@@ -3038,7 +3040,11 @@ const Camera = {
         if (b.dataset.cam) { if (b.dataset.cam !== curId) { curId = b.dataset.cam; start(); } return; }
         if (b.dataset.zoom) {
           const z = +b.dataset.zoom, tr = this.stream && this.stream.getVideoTracks()[0];
-          if (nat) { NatCam.setZoom(z).then(() => { zoomCur = z; renderCams(); }).catch(() => Ui.toast('Objektiv nicht verfügbar', 'warn')); return; }
+          if (nat) {
+            if (Math.abs(z - zoomCur) < 0.01) return;
+            b.classList.add('busy');
+            NatCam.setZoom(z).then(() => { zoomCur = z; renderCams(); }).catch(e => { if (closed) return; zoomCur = 1; renderCams(); Ui.toast('Objektiv nicht verfügbar', 'warn'); if (e.dead) start(); }); return;
+          }
           if (tr) tr.applyConstraints({ advanced: [{ zoom: z }] }).then(() => { zoomCur = z; renderCams(); }).catch(() => Ui.toast('Zoom nicht verfügbar', 'warn'));
           return;
         }
@@ -8821,7 +8827,7 @@ const CueCam = {
         msg.innerHTML = `<p>${esc(text)}</p><p><button class="tbtn done" data-a="file">${I('image')} Foto aus Mediathek / System-Kamera</button></p>`;
         el.querySelector('.shutter').classList.add('hidden'); el.querySelector('.cnext').classList.add('hidden');
       };
-      const zbtn = z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${String(Math.round(z * 10) / 10).replace('.', ',')}×</button>`;
+      const zbtn = z => `<button data-zoom="${z}" aria-pressed="${Math.abs(z - zoomCur) < 0.01}">${NatCam.btn(z)}</button>`;
       const renderCams = () => {
         let html = '';
         if (nat) html = natZooms.length > 1 ? natZooms.map(zbtn).join('') : '';
@@ -8911,8 +8917,10 @@ const CueCam = {
         if (b.dataset.zoom) {
           const z = +b.dataset.zoom, tr = stream && stream.getVideoTracks()[0];
           if (nat) {
+            if (Math.abs(z - zoomCur) < 0.01) return;
+            if (natOn) b.classList.add('busy');
             if (natOn) NatCam.setZoom(z).then(() => { zoomCur = z; renderCams(); if (z !== Settings.v.cueZoom) Settings.set({ cueZoom: z }).catch(() => {}); })
-              .catch(() => Ui.toast('Objektiv nicht verfügbar', 'warn'));
+              .catch(e => { if (closed) return; zoomCur = 1; renderCams(); Ui.toast('Objektiv nicht verfügbar', 'warn'); if (e.dead) start(); });
             return;
           }
           if (tr) tr.applyConstraints({ advanced: [{ zoom: z }] }).then(() => { zoomCur = z; renderCams(); }).catch(() => Ui.toast('Zoom nicht verfügbar', 'warn'));
@@ -9646,6 +9654,18 @@ const PeerView = {
 
 /* ---------- Diagnose ---------- */
 const DiagView = {
+  /** Android-App (ab 2.13.0): erkannte Objektive und wie sie zuletzt angesteuert wurden */
+  async lensHtml() {
+    const r = NatCam.available() ? await NatCam.lenses() : null;
+    if (!r) return '<div class="item"><span class="lb">Keine Angaben vom Gerät</span></div>';
+    const how = l => {
+      const x = NatCam.last.get(+l.label); if (!x) return 'noch nicht benutzt';
+      if (x.error) return 'nicht gestartet: ' + x.error;
+      return (x.mode === 'zoom' ? 'über Zoom' : 'direkt angesteuert') + (x.optical === true ? ' · echte Linse aktiv' : x.optical === false ? ' · Hauptkamera mit Digitalzoom' : '');
+    };
+    return `<div class="item"><span class="lb">Gerät</span><span class="muted">${Utils.esc(r.model || '')}</span></div>` + r.lenses.map(l =>
+      `<div class="item"><span class="lb">${String(l.label).replace('.', ',')}× ${l.main ? 'Hauptkamera' : l.label < 1 ? 'Weitwinkel' : 'Tele'}<small>Kamera ${Utils.esc(l.id)} · Faktor ${String(l.ratio).replace('.', ',')} · ${Utils.esc(how(l))}</small></span></div>`).join('');
+  },
   async open() {
     const sh = Ui.sheet({ title: 'Diagnose', center: true });
     const render = async () => {
@@ -9690,6 +9710,7 @@ const DiagView = {
           })()}</dd>
           <dt>Offene Änderungen</dt><dd>${Sync.pending()}</dd><dt>Letzter Abgleich</dt><dd>${Utils.fmtDate(Sync.state.lastSyncAt)}</dd>
           <dt>Letztes Paket</dt><dd>${Utils.fmtDate(Sync.state.lastPackageAt)}</dd></dl></div>
+        ${Native.is() ? `<div class="group"><h3>Kamera-Objektive</h3>${await this.lensHtml()}</div>` : ''}
         <div class="group"><h3>Abgleich-Wege (Adapter)</h3>${[...Sync.adapters.values()].map(a => `<div class="item"><span class="lb">${Utils.esc(a.name)}</span><span class="${a.available() ? '' : 'muted'}">${a.available() ? 'verfügbar' : 'nicht verfügbar'}</span></div>`).join('')}</div>
         <div class="group"><h3>Browser-Fähigkeiten</h3>${Object.entries(cap).map(([k, v]) => `<div class="item"><span class="lb">${k}</span><span style="color:var(${v ? '--ok' : '--muted'})">${v ? 'ja' : 'nein'}</span></div>`).join('')}</div>
         <div class="group"><h3>Protokoll</h3><div class="log">${Sync.state.log.length ? Sync.state.log.map(l => `<div style="${l.kind === 'error' ? 'color:var(--danger)' : ''}">${Utils.fmtDate(l.t)} · ${Utils.esc(l.msg)}</div>`).join('') : '<div>Noch keine Einträge.</div>'}</div></div>
@@ -10020,10 +10041,52 @@ const NatCam = {
     if (o && Math.abs(r.x - o.x) + Math.abs(r.y - o.y) + Math.abs(r.width - o.width) + Math.abs(r.height - o.height) < 2) return;
     this.rect = r; this.P().setPreviewSize(r).catch(() => {});
   },
-  /** Objektiv-Stufen, z. B. [0.5, 1, 2] */
-  async zooms() { try { const r = await this.P().getZoomButtonValues(); return (r && r.values || []).filter(v => v > 0).sort((a, b) => a - b); } catch (e) { return []; } },
+  /* Echte Objektive (ab 2.13.0). Das Plugin bot für jedes Tele fest 3× an – beim Pixel 6 Pro (4×) und 8 Pro (5×) blieb damit die
+     Hauptkamera aktiv und vergrößerte nur digital. Jetzt liest die App Brennweite und Sensor jeder Linse aus (LensCatalog.java,
+     patches/) und steuert die Linse direkt an; die Antwort sagt, ob sie wirklich läuft. */
+  DIGITAL: 2, lens: new Map(), last: new Map(), cur: 1, _sw: Promise.resolve(),
+  async lenses() { try { const r = await this.P().getLenses(); return r && r.lenses && r.lenses.length ? r : null; } catch (e) { return null; } },
+  /** Objektiv-Stufen, z. B. [0.5, 1, 2, 5]. 2 ohne passende Linse = Ausschnitt der Hauptkamera, auf dem Knopf als „digital“ gekennzeichnet. */
+  async zooms() {
+    this.lens = new Map(); this.cur = 1;
+    const r = await this.lenses();
+    if (r) {
+      r.lenses.forEach(l => { if (!this.lens.has(+l.label)) this.lens.set(+l.label, l); });
+      const z = [...this.lens.keys()];
+      if (!z.some(v => v > 1.4 && v < 3)) z.push(this.DIGITAL);
+      return z.sort((a, b) => a - b);
+    }
+    try { const o = await this.P().getZoomButtonValues(); return (o && o.values || []).filter(v => v > 0).sort((a, b) => a - b); } catch (e) { return []; }
+  },
+  /** Beschriftung eines Knopfs: „5×“ bzw. „2× digital“ */
+  btn(z) { return String(Math.round(z * 10) / 10).replace('.', ',') + '×' + (this.lens.size && !this.lens.has(z) ? ' <small>digital</small>' : ''); },
   async hasTorch() { try { const r = await this.P().getSupportedFlashModes(); return (r && r.result || []).includes('torch'); } catch (e) { return false; } },
-  setZoom(level) { return this.P().setZoom({ level }); },
+  /** Umschalten – nach laufenden Aufnahmen, nacheinander. Klappt es nicht, steht die Kamera wieder auf 1×. */
+  setZoom(level) {
+    const p = Promise.all([this._cap, this._sw]).then(async () => {
+      if (!this.lens.size) return this.P().setZoom({ level });
+      const l = this.lens.get(level), main = [...this.lens.values()].find(x => x.main);
+      try {
+        if (l) {
+          const r = await this.P().setLens({ id: l.id });
+          this.last.set(level, r || {});
+          if (r && r.optical === false) Ui.toast(`${this.btn(level)}: Das Gerät nutzt gerade die Hauptkamera mit Digitalzoom – meist zu dunkel oder zu nah.`, 'warn', { ms: 5000 });
+        } else {
+          if (main && !this.lensIsMain()) await this.P().setLens({ id: main.id });
+          await this.P().setZoom({ level });
+        }
+        this.cur = level;
+      } catch (e) {
+        this.last.set(level, { error: String(e && e.message || e) });
+        e = e instanceof Error ? e : new Error(String(e && e.message || e));
+        if (!main || l === main) e.dead = true; else await this.P().setLens({ id: main.id }).catch(() => { e.dead = true; });   // dead: Kamera ganz neu starten
+        this.cur = 1; throw e;
+      }
+    });
+    this._sw = p.catch(() => {});
+    return p;
+  },
+  lensIsMain() { const l = this.lens.get(this.cur); return !l || !!l.main; },
   torch(on) { return this.P().setFlashMode({ flashMode: on ? 'torch' : 'off' }); },
   /** Belichtungskorrektur (ab 2.11.0, Cue-Kamera): {min, max, step, cur} oder null, wenn das Gerät keine anbietet */
   async ev() {
@@ -10037,7 +10100,7 @@ const NatCam = {
   setEv(value) { return this.P().setExposureCompensation({ value }); },
   /** Foto auslösen → JPEG-Blob (wie auf dem Bildschirm zu sehen, also quadratisch) */
   capture(maxPx) {
-    const p = this._cap.then(async () => {
+    const p = Promise.all([this._cap, this._sw]).then(async () => {      // nie mitten im Objektivwechsel auslösen
       const r = await this.P().capture({ quality: 92, width: maxPx, height: maxPx, orientation: 'preview' });
       return (await fetch('data:image/jpeg;base64,' + r.value)).blob();
     });

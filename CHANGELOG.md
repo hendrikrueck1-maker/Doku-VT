@@ -1,5 +1,17 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.13.0 – 15.12.2026
+
+Echte Objektive in der Android-App. Kein Datenbank-Update, Paketformat unverändert, gleicht ohne Einschränkung mit 2.8.x bis 2.12.0 ab. Die Web-App (iPad/iPhone) ist unverändert.
+
+- **Behoben – Tele nur als Digitalzoom (nur Android-App):** Das Kamera-Plugin bot für jedes Tele fest „3×“ an. Das Pixel 6 Pro hat sein Tele bei 4×, das Pixel 8 Pro bei 5×. Bei 3× blieb deshalb die Hauptkamera aktiv und vergrößerte nur den Bildausschnitt.
+- **Neu – Knöpfe nach den Linsen des Geräts:** Die App liest Brennweite und Sensorgröße jeder Rückkamera aus und zeigt deren echte Faktoren, z. B. 0,7× / 1× / 4× (Pixel 6 Pro) oder 0,5× / 1× / 5× (Pixel 8 Pro). Geräte mit zwei Teles bekommen beide. Gilt für Doku- und Cue-Kamera.
+- **Linse direkt angesteuert:** Das Tele wird fest gewählt, statt die Auswahl dem Hersteller zu überlassen (der im Dunkeln und in der Nähe gern auf die Hauptkamera ausweicht). Wo das nicht geht, stellt die App den Zoom auf den Faktor der Linse. Weicht das Gerät trotzdem aus, sagt die App es. Startet eine Linse nicht, geht es auf 1× zurück.
+- **2× digital:** Bleibt als Zwischenstufe, wenn das Gerät dort keine eigene Linse hat, und ist jetzt so beschriftet.
+- **Diagnose:** *Abgleich → Diagnose* zeigt in der App die erkannten Objektive und wie sie zuletzt angesteuert wurden.
+- **Grenze:** Manche Hersteller geben einzelne Linsen nicht an andere Apps frei. Dort bleibt „Geräte-Kamera · alle Objektive“.
+- **Technik:** Änderung am Plugin als `patches/@capgo+camera-preview+8.15.8.patch` (wird bei `npm ci` angewendet, Plugin-Version fest). Tests: `test_2130.py`, `LensCatalogTest.java` (im Patch).
+
 ## 2.12.0 – 15.12.2026
 
 Kein Datenbank-Update, Paketformat unverändert, gleicht ohne Einschränkung mit 2.8.x bis 2.11.1 ab. Web-App und Android-App haben dieselbe Version.
