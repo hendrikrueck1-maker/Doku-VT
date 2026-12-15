@@ -337,13 +337,13 @@ async def main():
         bbox = subprocess.run(['pdftotext', '-bbox', f'{OUT}/283_licht.pdf', '-'], capture_output=True, text=True).stdout
         xmax = max([float(m) for m in re.findall(r'xMax="([\d.]+)"', bbox)] or [0])
         ach = [ln for ln in txt.splitlines() if 'Freigabe' in ln or 'ACHTUNG' in ln]
-        ok('ACHTUNG: Kurz und vollständig' in txt and any('…' in ln for ln in txt.splitlines() if 'Inspizienz' in ln or 'Achtung' in ln), 'PDF: langer Warnhinweis endet sichtbar mit „…“, kurzer vollständig')
+        ok('ACHTUNG: Kurz und vollständig' in txt and txt.count('Inspizienz') >= 14 and '…' not in txt, 'PDF: langer und kurzer Warnhinweis vollständig (ab 2.14.0 wird nichts mehr gekürzt)')
         ok(xmax <= 596, f'PDF: kein Text rechts außerhalb der Seite (größtes xMax {xmax:.0f} von 595)')
         lid3 = await p.evaluate("(async()=>{const l=await Cues.createList({titel:'Lang'}); const c=Cues.newCue(l.id,'1',{notiz:'Cue-Notiz '.repeat(200)}); const cv=document.createElement('canvas'); cv.width=cv.height=300; const r=await Photo.fromCanvas(cv); const im=Rec.create({listId:l.id},{cueId:c.id,ord:0,b:r.b,o:'',w:300,h:300,notiz:'Bild-Notiz '.repeat(200),hinweis:'Hinweis '.repeat(150),del:false}); await Repo._write({cues:[c],cueimgs:[im],fulls:[{id:r.b,d:r.full}],thumbs:[{id:r.b,d:r.thumb}]}); return l.id})()")
         await p.evaluate(f"(async()=>{{const b=await Pdf.buildCues('{lid3}',{{cover:false,compact:true}}); window._pdf=Array.from(new Uint8Array(await b.arrayBuffer()))}})()")
         open(f'{OUT}/283_cues.pdf', 'wb').write(bytes(await p.evaluate('window._pdf')))
         ct = subprocess.run(['pdftotext', '-layout', f'{OUT}/283_cues.pdf', '-'], capture_output=True, text=True).stdout
-        ok(sum(1 for ln in ct.splitlines() if ln.rstrip().endswith('…')) >= 3, 'Cue-PDF: gekürzte Notizen und Hinweise enden mit „…“')
+        ok('…' not in ct and [ct.count(x) for x in ('Cue-Notiz', 'Bild-Notiz', 'Hinweis')] == [200, 200, 150], 'Cue-PDF: Notizen und Hinweise vollständig (ab 2.14.0)')
 
         # ---------------- Befund 13 + 32: Ansichtsmodus ändert nichts ohne Rückfrage ----------------
         await p.evaluate(f"App.state.edit=false; location.hash='#/show/{hai}'"); await p.wait_for_timeout(400)

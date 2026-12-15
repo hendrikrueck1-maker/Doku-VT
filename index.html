@@ -1302,7 +1302,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.13.0';
+const APP_VERSION = '2.14.0';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -3938,11 +3938,29 @@ const Pdf = {
     }
     return lines;
   },
-  /** wie wrap(…).slice(0, n), aber gekürzter Text endet sichtbar mit „…“ (ab 2.8.3 – vorher brach er still ab) */
-  wrapMax(str, font, size, maxW, n) {
-    const ls = this.wrap(str, font, size, maxW); if (ls.length <= n) return ls;
-    const out = ls.slice(0, n); out[n - 1] = this.fit(out[n - 1] + ' …', font, size, maxW); if (!/…$/.test(out[n - 1])) out[n - 1] = this.fit(out[n - 1] + '…', font, size, maxW);
-    return out;
+  /** Vollständiger Text in Zeilen (ab 2.14.0: im PDF wird kein Text mehr gekürzt); nur Leerzeilen am Ende entfallen */
+  full(str, font, size, maxW) { return this.wrap(String(str ?? '').replace(/\s+$/, ''), font, size, maxW); },
+  /** Überschrift in einer Zeile: erst kleiner setzen (bis min), nur im äußersten Fall kürzen → [Text, Größe] */
+  shrink(str, font, size, min, maxW) { while (size > min && this.width(str, font, size) > maxW) size -= 0.5; return [this.fit(str, font, size, maxW), size]; },
+  headTxt(str, size, min, maxW, font = 'F2') { const [t, fs] = this.shrink(str, font, size, min, maxW); return [t, font, fs]; },
+  /** Seitentitel: eine Zeile (size bis min), sonst zwei kleinere Zeilen um dieselbe Grundlinie (ab 2.14.0) → [[Text, dy, Größe], …] */
+  titleLines(str, size, min, maxW) {
+    for (let fs = size; fs >= min; fs -= 0.5) if (this.width(str, 'F2', fs) <= maxW) return [[str, 0, fs]];
+    for (let fs = Math.min(min, 12); fs >= 6.5; fs -= 0.5) { const ls = this.full(str, 'F2', fs, maxW); if (ls.length <= 2) return ls.map((t, i) => [t, (ls.length - 1) * fs * 0.6 - i * fs * 1.2, fs]); }
+    const ls = this.full(str, 'F2', 6.5, maxW); return [[ls[0], 4, 6.5], [this.fit(ls.slice(1).join(' '), 'F2', 6.5, maxW), -4, 6.5]];
+  },
+  title(c, x, y, str, size, min, maxW) { this.titleLines(str, size, min, maxW).forEach(([t, dy, fs]) => c.text(x, y + dy, t, 'F2', fs)); return c; },
+  /* Fließtext für Folgeseiten (ab 2.14.0): Zeilen { s, font, size, h, col, x, bg }, die sich beliebig auf Seiten verteilen lassen */
+  flow(str, font, size, w, h, col, o = {}) { return this.full(str, font, size, w).map(ln => Object.assign({ s: ln, font, size, h, col }, o)); },
+  flowTake(lines, room) { let k = 0, u = 0; while (k < lines.length && u + lines[k].h <= room) u += lines[k++].h; return [lines.slice(0, k), lines.slice(k)]; },
+  flowPages(lines, room) { const out = []; while (lines.length) { let [a, b] = this.flowTake(lines, room); if (!a.length) { a = lines.slice(0, 1); b = lines.slice(1); } out.push(a); lines = b; } return out; },
+  flowDraw(c, lines, y) {
+    for (const l of lines) {
+      y -= l.h;
+      if (l.bg) { c.rgb(1, 0.92, 0.95).rect(this.M, y, this.W - 2 * this.M, l.h + 0.3); c.rgb(0.75, 0.1, 0.35).rect(this.M, y, 4, l.h + 0.3); }
+      if (l.s) c.rgb(...l.col).text(this.M + (l.x || 0), y + l.size * 0.3, l.s, l.font, l.size);
+    }
+    return y;
   },
   fit(str, font, size, maxW) {
     if (this.width(str, font, size) <= maxW) return str;
@@ -3989,8 +4007,8 @@ const Pdf = {
     const zustBlocks = d => {
       const t = [zustOf(d) ? 'Zuständig: ' + zustOf(d) : '', d !== 'R' && String(show.f.dauer || '').trim() ? 'Dauer: ' + String(show.f.dauer).trim() : ''].filter(Boolean).join('   ·   ');
       if (!t) return [];
-      const ls = this.wrapMax(t, 'F2', 11, CW, 3);
-      return [{ t: 'text', lines: ls, h: ls.length * 14 + 6, bold: true }, { t: 'gap', h: 8 }];
+      const ls = this.full(t, 'F2', 11, CW);
+      return [{ t: 'text', lines: ls, h: ls.length * 14 + 6, bold: true, keep: true }, { t: 'gap', h: 8 }];
     };
     const sub = text => ({ t: 'sub', text, h: 20, keep: true });
     const textBlocks = (txt, out) => {
@@ -3998,16 +4016,19 @@ const Pdf = {
       for (let i = 0; i < ls.length; i += 12) out.push({ t: 'text', lines: ls.slice(i, i + 12), h: Math.min(12, ls.length - i) * 14 + 6 });
       out.push({ t: 'gap', h: 8 });
     };
-    const chk = (text, n, entry) => { const ls = this.wrapMax(text, 'F1', 11, CW - (n ? 44 : 24), 20); return { t: 'chk', n, lines: ls, entry, h: ls.length * 14 + (entry ? 12 : 0) + 8 }; };
+    /** Verweis auf den verknüpften Eintrag; Platz wird mit der breitesten Seitenzahl berechnet */
+    const refLines = (e, pn, w) => this.full(`-> ${[mainVal(e), e.f.element].filter(Boolean).join(' · ')}${pn ? `, Seite ${pn}` : ''}`, 'F1', 9, w);
+    const chk = (text, n, entry) => { const w = CW - (n ? 44 : 24), ls = this.full(text, 'F1', 11, w), eh = entry ? refLines(entry, 8888, w).length * 11 + 1 : 0; return { t: 'chk', n, lines: ls, entry, eh, h: ls.length * 14 + eh + 8 }; };
     const table = (cols, rows, out) => {
       const thead = { t: 'thead', cols, h: 18 };
       out.push(thead);
       rows.forEach(r => {
-        const cells = r.map((v, i) => this.wrapMax(v || '—', i === 0 ? 'F2' : 'F1', i === 0 ? 11 : 10, cols[i][2] - 8, 6));
+        const cells = r.map((v, i) => this.full(v || '—', i === 0 ? 'F2' : 'F1', i === 0 ? 11 : 10, cols[i][2] - 8));
         out.push({ t: 'trow', cols, cells, thead, h: Math.max(...cells.map(x => x.length)) * 13 + 10 });
       });
       out.push({ t: 'gap', h: 10 });
     };
+    const RL = { w: 14, t: 17, i: 15, m: 14 };          // Zeilenhöhen im Ablauf der Requisite
     const ALLG = { L: show.f.einrichtung, T: show.f.einrichtungT, B: show.f.einrichtungB };
     /* Requisite (ab 2.5.0): Dauer, Übersichtsfoto, Allgemein · Wichtig, Sicherheit, Personen, Vor der Vorstellung,
        Ablauf je Abschnitt (Kästchen, Wann, Text, Ort, Seite), Verbrauch, Gegenstände nach Ort bzw. Person */
@@ -4019,9 +4040,9 @@ const Pdf = {
       // box: true = Kästchen, fett ist Spalte 2 (Ablauf); 1 = Kästchen, fett ist Spalte 1 (Gegenstände); Zeile mit nobox ohne Kästchen
       const bc = box === 1 ? 1 : box ? 2 : 0;
       rows.forEach(r => {
-        const cells = r.vals.map((v, i) => this.wrapMax(v || '', i === bc || r.bold ? 'F2' : 'F1', fs, Math.max(20, cols[i][2] - 10 - (i === bc && r.indent ? 14 : 0)), 8));
+        const cells = r.vals.map((v, i) => this.full(v || '', i === bc || r.bold ? 'F2' : 'F1', fs, Math.max(20, cols[i][2] - 10 - (i === bc && r.indent ? 14 : 0))));
         const boldN = cells[bc].length;
-        if (r.sub) cells[bc] = cells[bc].concat(this.wrapMax(r.sub, 'F1', fs - 0.5, Math.max(20, cols[bc][2] - 10 - (r.indent ? 14 : 0)), 8));
+        if (r.sub) cells[bc] = cells[bc].concat(this.full(r.sub, 'F1', fs - 0.5, Math.max(20, cols[bc][2] - 10 - (r.indent ? 14 : 0))));
         out.push({ t: 'rrow', cols, cells, fs, boldN, box: box && !r.nobox, bc, entry: r.entry || null, indent: !!r.indent, bold: r.bold, thead, h: Math.max(...cells.map(x => x.length), 1) * (fs + 3) + (fs < 10 ? 6 : 9) });
       });
       thead.grpH = out.slice(out.indexOf(thead)).reduce((n, x) => n + x.h, 0);   // ganze Tabelle – passt sie auf eine Seite, wird sie nicht geteilt
@@ -4030,22 +4051,22 @@ const Pdf = {
     /* Requisite ab 2.6.2: je Teil eine eigene Seite – 1. Allgemeine Infos, Sicherheit, Personen · 2. Vor der Vorstellung ·
        3. Ablauf (Teile, Pausen) · 4. Nach der Vorstellung · 5. Gegenstände nach Ort/Person. Überall Kästchen und „Foto S. x“. */
     const reqBlocks = () => {
-      const parts = [], sid = showId, es = Req.entriesR(sid), steps = Req.steps(sid), abs = Req.abschnitte(sid), ps = Req.persons(sid);
+      const parts = [], secs = [], sid = showId, es = Req.entriesR(sid), steps = Req.steps(sid), abs = Req.abschnitte(sid), ps = Req.persons(sid);
       const mz = e => e.f.menge && String(e.f.menge).trim() !== '1' ? e.f.menge + '× ' : '';
       const FOTO = ['FOTO', CW - 54, 54];
       // --- 1. Allgemeine Infos
       let out = [];
       // Dauer-Zeile, ab 2.9.0 um „Zuständig“ ergänzt (ohne Dauer steht „Zuständig“ über zustBlocks – nur wenn es die Seite ohnehin gibt)
-      if (show.f.dauer) { const ls = this.wrapMax(['Dauer: ' + show.f.dauer, zustOf('R') ? 'Zuständig: ' + zustOf('R') : ''].filter(Boolean).join('   ·   '), 'F2', 11, CW, 3);
+      if (show.f.dauer) { const ls = this.full(['Dauer: ' + show.f.dauer, zustOf('R') ? 'Zuständig: ' + zustOf('R') : ''].filter(Boolean).join('   ·   '), 'F2', 11, CW);
         out.push({ t: 'text', lines: ls, h: ls.length * 14 + 6, bold: true }); }
       if (show.f.fotoR) out.push({ t: 'img', b: show.f.fotoR, size: 150, cap: 'Übersicht', h: 164 });
-      if (show.f.einrichtungR) { out.push(Object.assign(rhead('ALLGEMEINE INFOS'), { big: true, h: 38 })); const ls = this.wrapMax(show.f.einrichtungR, 'F2', 14, CW - 24, 30); out.push({ t: 'hl', lines: ls, fs: 14, h: ls.length * 18 + 16 }); out.push({ t: 'gap', h: 8 }); }
+      if (show.f.einrichtungR) { out.push(Object.assign(rhead('ALLGEMEINE INFOS'), { big: true, h: 38 })); const ls = this.full(show.f.einrichtungR, 'F2', 14, CW - 24); out.push({ t: 'hl', lines: ls, fs: 14, h: ls.length * 18 + 16 }); out.push({ t: 'gap', h: 8 }); }
       const saf = [];
       REQ_SICHER.forEach(([k, n]) => {
         es.filter(e => e.f.sicherheit === k).forEach(e => saf.push(`[!] ${n.toUpperCase()} – ${e.f.was || 'Ohne Namen'}${Req.val(e, 'ort') ? ' (' + Req.val(e, 'ort') + ')' : ''}`));
         steps.filter(s => Req.stepSafety(s) === k).forEach(s => saf.push(`[!] ${n.toUpperCase()} – Schritt: ${s.text}${(abs.find(a => a.key === s.abschnitt) || {}).label ? ' (' + abs.find(a => a.key === s.abschnitt).label + ')' : ''}`));
       });
-      if (saf.length) { out.push(rhead('SICHERHEIT')); saf.forEach(t => { const ls = this.wrapMax(t, 'F2', 10.5, CW, 6); out.push({ t: 'safe', lines: ls, h: ls.length * 13 + 5 }); }); out.push({ t: 'gap', h: 8 }); }
+      if (saf.length) { out.push(rhead('SICHERHEIT')); saf.forEach(t => { const ls = this.full(t, 'F2', 10.5, CW); out.push({ t: 'safe', lines: ls, h: ls.length * 13 + 5 }); }); out.push({ t: 'gap', h: 8 }); }
       if (ps.length && !opts.cover) {                    // klein, zweispaltig: Person – Rolle (mit Deckblatt steht die Liste dort)
         out.push(rhead('PERSONEN'));
         const half = Math.ceil(ps.length / 2), w = CW / 2;
@@ -4053,7 +4074,7 @@ const Pdf = {
           rows.push({ vals: [a.darsteller || a.rolle, a.darsteller ? a.rolle : '', b ? (b.darsteller || b.rolle) : '', b && b.darsteller ? b.rolle : ''] }); }
         rrows([['PERSON', 0, w * 0.5], ['ROLLE', w * 0.5, w * 0.5], ['PERSON', w, w * 0.5], ['ROLLE', w * 1.5, w * 0.5]], rows, out, false, 9);
       }
-      parts.push(out);
+      parts.push(out); secs.push('ALLGEMEINES');
       // Eine Tabellenform für Ablauf und Gegenstände (wie in der App): Kästchen · Was · Ort/Stelle · Zu wem · Lichtzeichen · Übergabe · Foto
       const tcols = first => { const w = [96, 84, 46, 86, 50], x0 = CW - w.reduce((a, b) => a + b, 0); let x = x0;
         return [['', 0, 18], ['WAS', 18, x0 - 18]].concat([[first, 0, w[0]], ['ZU WEM', 0, w[1]], ['LICHTZ.', 0, w[2]], ['ÜBERGABE', 0, w[3]], ['FOTO', 0, w[4]]].map(c => { c[1] = x; x += c[2]; return c; })); };
@@ -4069,9 +4090,10 @@ const Pdf = {
       // Ablauf ab 2.6.4: je Schritt/Gegenstand ein großer Eintrag (lesbar im Halbdunkel): Kästchen, Wann, Was groß, Angaben darunter
       const TW = CW - 30 - 64;
       const ritem = (when, title, info, more, entry) => {
-        const wl = when ? this.wrap(when, 'F2', 11.5, TW) : [], tl = this.wrapMax(title, 'F2', 14, TW, 6);
-        const il = info ? this.wrapMax(info, 'F1', 12, TW, 8) : [], ml = more ? this.wrapMax(more, 'F1', 11, TW, 8) : [];
-        return { t: 'ritem', wl, tl, il, ml, entry, h: 10 + wl.length * 14 + tl.length * 17 + il.length * 15 + ml.length * 14 + 10 };
+        // Zeilen mit Art: w = Wann, t = Was (groß), i = Angaben, m = Weiteres. Nichts wird gekürzt; was nicht auf die Seite passt, läuft weiter (ab 2.14.0)
+        const add = (k, txt, font, size) => txt ? this.full(txt, font, size, TW).map(ln => [k, ln]) : [];
+        const ls = [...add('w', when, 'F2', 11.5), ...add('t', title, 'F2', 14), ...add('i', info, 'F1', 12), ...add('m', more, 'F1', 11)];
+        return { t: 'ritem', ls, entry, h: 20 + ls.reduce((n, x) => n + RL[x[0]], 0) };
       };
       const sItem = s => { const o = s.ortId ? Req.ortByKey(sid, s.ortId) : null, saf1 = Req.stepSafety(s), e = Req.stepEntry(s);
         const lz = (s.ausloeser || []).filter(x => x && x.typ === 'licht').reduce((n, x) => n + Math.max(1, +x.anzahl || 1), 0);
@@ -4085,7 +4107,7 @@ const Pdf = {
         const its = Req.sectionItems(sid, a, steps, es).filter(it => it.kind === 's' || a.typ !== 'vor');
         if (!its.length && !a.notiz) return false;
         if (!out[0] || out[0].text !== a.label.toUpperCase()) out.push(Object.assign(rhead(a.label.toUpperCase()), { big: true, h: 38 }));   // nicht doppelt unter gleichnamiger Überschrift
-        if (a.notiz) { const ls = this.wrapMax(a.notiz, 'F1', 12, CW, 8); out.push({ t: 'note', lines: ls, big: true, h: ls.length * 15 + 6, chain: true }); }
+        if (a.notiz) { const ls = this.full(a.notiz, 'F1', 12, CW); out.push({ t: 'note', lines: ls, big: true, h: ls.length * 15 + 6, chain: true }); }
         its.forEach(it => out.push(it.kind === 's' ? sItem(it.s) : gItem(it.e)));
         out.push({ t: 'gap', h: 10 });
         return true;
@@ -4113,8 +4135,8 @@ const Pdf = {
         groups.forEach(g => {
           const o = g.o && g.o.ort, name = g.k === '' ? 'Ohne Ort' : (o ? o.name : g.o.name + (g.o.removed ? ' · Ort entfernt' : ''));
           out.push(rsub(name.toUpperCase()));
-          if (o && o.notiz) { const ls = this.wrapMax(o.notiz, 'F1', 10, CW, 6); out.push({ t: 'note', lines: ls, h: ls.length * 13 + 4, chain: true }); }
-          if (o && o.foto) out.push({ t: 'img', b: o.foto, size: 90, cap: o.cap || '', h: 102, chain: true });
+          if (o && o.notiz) { const ls = this.full(o.notiz, 'F1', 10, CW); out.push({ t: 'note', lines: ls, h: ls.length * 13 + 4, chain: true }); }
+          if (o && o.foto) out.push({ t: 'img', b: o.foto, size: 90, cap: o.cap || '', h: Math.max(102, this.full(o.cap || '', 'F1', 9, CW - 100).length * 11 + 14), chain: true });
           const rows = [];
           if (/requisitentisch/i.test(name)) {
             const pidx = new Map(ps.map((p, i) => [p.key, i])), subs = new Map();
@@ -4135,18 +4157,18 @@ const Pdf = {
       const verb = es.filter(e => (e.f.art || []).includes('verbrauch')).sort(Req.cmp(sid));
       if (verb.length) { out.push(rsub('VERBRAUCH – FRISCH BESORGEN')); verb.forEach(e => out.push(chk(`${mz(e)}${e.f.was || 'Ohne Namen'}${Req.val(e, 'ort') ? ' – ' + Req.val(e, 'ort') : ''}`, 0, null))); out.push({ t: 'gap', h: 6 }); }
       if (es.length) gegenstaende(out);
-      if (out.length > 1) parts.push(out);
+      if (out.length > 1) { parts.push(out); secs.push('VOR DER VORSTELLUNG'); }
       // --- 3. Ablauf (Teile, Pausen, Sonstiges) und 4. Nach der Vorstellung (Nach, Abbau)
       out = [rhead('ABLAUF IN DER VORSTELLUNG')]; let any = false;
       abs.filter(a => ['teil', 'pause', 'sonst'].includes(a.typ)).forEach(a => { any = section(a, out) || any; });
-      if (any) parts.push(out);
+      if (any) { parts.push(out); secs.push('ABLAUF'); }
       out = [rhead('NACH DER VORSTELLUNG')]; any = false;
       abs.filter(a => ['nach', 'abbau'].includes(a.typ)).forEach(a => { any = section(a, out) || any; });
       const ak = new Set(abs.map(a => a.key)), lose = steps.filter(s => !ak.has(s.abschnitt));
       if (lose.length) { out.push(rhead('OHNE ABSCHNITT')); lose.forEach(x => out.push(sItem(x))); any = true; }
-      if (any) parts.push(out);
+      if (any) { parts.push(out); secs.push('NACH DER VORSTELLUNG'); }
       // Teile mit Seitenumbruch verbinden
-      const all = [];
+      const all = []; parts.forEach((x, i) => x.forEach(b => { b.sec = secs[i]; }));
       parts.filter(x => x.length).forEach((x, i) => { while (x.length && x[x.length - 1].t === 'gap') x.pop(); if (i) all.push({ t: 'pb', h: 0 }); all.push(...x); });
       return all;
     };
@@ -4180,6 +4202,7 @@ const Pdf = {
           table([['ZUG', 0, 96], ['HÖHE / MARKE', 96, 96], ['BESTÜCKUNG', 192, 150], ['BEMERKUNG', 342, CW - 342]], zs.map(z => [z.name, z.hoehe, z.bestueckung, z.bemerkung]), out); }
       }
       while (out.length && out[out.length - 1].t === 'gap') out.pop();
+      let sec = ''; out.forEach(b => { if (b.t === 'head') sec = /^HINWEIS/.test(b.text) ? 'EINRICHTUNG' : b.text.split(' · ')[0]; b.sec = sec; });
       return out;
     };
     const blocks = {}; DEPT_ORDER.forEach(d => { if (inDepts.includes(d)) blocks[d] = blocksOf(d); });
@@ -4188,19 +4211,48 @@ const Pdf = {
 
     // Blöcke auf Seiten verteilen; Überschriften bleiben beim folgenden Block, Tabellenkopf wird wiederholt
     const AV_BAND = H - 176 - 50, AV = H - 96 - 50;
+    /** Block an einer Zeilengrenze teilen: [passt in room, Rest] oder null (ab 2.14.0) */
+    const splitB = (b, room) => {
+      if (b.t === 'ritem') {
+        let h = 20, k = 0; while (k < b.ls.length && h + RL[b.ls[k][0]] <= room) h += RL[b.ls[k++][0]];
+        if (k < 2 || k >= b.ls.length) return null;
+        const ls = [['m', '(Fortsetzung)']].concat(b.ls.slice(k));
+        return [Object.assign({}, b, { ls: b.ls.slice(0, k), h, open: true }), Object.assign({}, b, { ls, cont: true, h: 20 + ls.reduce((n, x) => n + RL[x[0]], 0) })];
+      }
+      const fs = b.fs || 11, P = { chk: [14, 8], text: [14, 6], hl: [fs + (fs > 11 ? 4 : 3), 16], safe: [13, 5], note: b.big ? [15, 6] : [13, 4], trow: [13, 10], rrow: [fs + 3, fs < 10 ? 6 : 9] }[b.t];
+      if (!P) return null;
+      const [lh, pad] = P, k = Math.floor((room - pad) / lh), n = b.cells ? Math.max(...b.cells.map(x => x.length)) : b.lines.length;
+      if (k < 2 || (k >= n && !b.eh)) return null;
+      if (k >= n) { if (n < 4) return null; return splitB(Object.assign({}, b), lh * (n - 2) + pad); }      // nur der Verweis passt nicht mehr: zwei Zeilen mitnehmen
+      const part = (x, y) => b.cells ? { cells: b.cells.map(c => c.slice(x, y)) } : { lines: b.lines.slice(x, y) };
+      return [Object.assign({}, b, part(0, k), { h: k * lh + pad, eh: 0, entry: b.t === 'chk' ? null : b.entry }),
+        Object.assign({}, b, part(k), { h: (n - k) * lh + pad + (b.eh || 0), cont: true }, b.boldN != null ? { boldN: Math.max(0, b.boldN - k) } : {})];
+    };
     const paginate = (list, firstAv) => {
-      const out = []; let cur = [], room = firstAv;
+      const out = []; let cur = [], room = firstAv, hd = '', big = '', sb = '';
+      const brk = b => { out.push(cur); cur = []; room = AV; if (b && (b.t === 'trow' || b.t === 'rrow')) { cur.push(b.thead); room -= b.thead.h; } };
+      const onlyHeads = () => cur.every(x => x.chain || x.keep || x.t === 'gap' || x.t === 'thead');       // dann hilft eine neue Seite nicht
+      const push = b => {
+        // Seite beginnt mitten in einem Abschnitt → kleine Zeile „ABLAUF … · TEIL 1 (Fortsetzung)“ (vorher nur „(F.)“ in der Plakette)
+        if (cur.ctx == null && b.t !== 'thead') { const c = b.t === 'head' ? (b.big ? [hd] : []) : b.t === 'sub' ? [hd, big] : [hd, big, sb]; cur.ctx = out.length ? c.filter(Boolean).join(' · ') : ''; }
+        if (b.t === 'head') { if (b.big) big = b.text; else { hd = b.text; big = ''; } sb = ''; } else if (b.t === 'sub') sb = b.text;
+        cur.push(b); room -= b.h;
+      };
       list.forEach((b, i) => {
-        if (b.t === 'pb') { if (cur.length) { out.push(cur); cur = []; room = AV; } return; }       // Requisite: neuer Teil auf neuer Seite
-        let need = b.h + (b.keep && list[i + 1] ? list[i + 1].h : 0);
+        if (b.t === 'pb') { if (cur.length) brk(); return; }       // Requisite: neuer Teil auf neuer Seite
+        let need = b.h; for (let j = i; list[j].keep && list[j + 1]; j++) need += list[j + 1].h;      // Überschrift + Unterüberschrift + erster Punkt zusammen
         if (b.chain) {                                   // Requisite: Überschriften mit der ganzen Tabelle (wenn sie auf eine Seite passt), sonst mit Kopf und erster Zeile
           need = 0; let j = i, grp = false;
           while (list[j] && list[j].chain) { if (list[j].grpH && list[j].grpH <= AV - 80) { need += list[j].grpH; grp = true; break; } need += list[j++].h; }
           if (!grp && list[j]) need += list[j].h;
         }
-        if (cur.length && need > room) { out.push(cur); cur = []; room = AV; if (b.t === 'trow' || b.t === 'rrow') { cur.push(b.thead); room -= b.thead.h; } }
+        if (cur.length && need > room && !onlyHeads() && !(b.h > AV && room > 180)) brk(b);
+        while (b.h > room) {                             // länger als der Platz: an einer Zeilengrenze teilen, nie abschneiden
+          const s2 = splitB(b, room);
+          if (s2) { push(s2[0]); brk(s2[1]); b = s2[1]; } else if (!onlyHeads()) brk(b); else break;
+        }
         if (!cur.length && b.t === 'gap') return;
-        cur.push(b); room -= b.h;
+        push(b);
       });
       if (cur.length || !out.length) out.push(cur);
       return out;
@@ -4208,34 +4260,58 @@ const Pdf = {
 
     // ---- Infoblock eines Eintrags (gleich auf Foto-Seiten und Sammelseiten) ----
     const innerW = CW - 20;
-    const measure = e => {
-      const ab = abtOf(e), D = DEPT[ab], pdfKeys = D.pdf.map(x => x[1]);
+    /** Maße des Infoblocks. Passt er nicht in maxH, steht der Rest (m.rest, Fließtext) auf einer eigenen Folgeseite (ab 2.14.0, vorher gekürzt). */
+    const measure = (e, maxH) => {
+      const ab = abtOf(e), D = DEPT[ab], pdfKeys = D.pdf.map(x => x[1]), cw = CW / 4, sbu = subOf(e);
+      // Raster: lange Werte erst kleiner, dann mehrzeilig – die Zeile wächst mit
+      const grid = D.pdf.map(([, k], i) => {
+        const val = (entryVal(e, k) || '—') + (i === 0 && sbu ? '  · Sub ' + sbu : '');      // Sub direkt beim Kreis (ab 2.8.1)
+        let fs = i === 0 ? 18 : 13; while (fs > 11 && this.width(val, 'F2', fs) > cw - 18) fs -= 0.5;
+        return this.width(val, 'F2', fs) <= cw - 18 && !/\n/.test(val) ? { fs, ls: [val] } : { fs: 10.5, ls: this.full(val, 'F2', 10.5, cw - 18) };
+      });
+      const gh = 50 + Math.max(0, Math.max(...grid.map(g => g.ls.length)) - 2) * 13;
       const extras = infoKeys(ab, true).filter(k => !pdfKeys.includes(k) && entryVal(e, k)).map(k => ab === 'R' && k === 'sicherheit' ? `[!] ${entryVal(e, k).toUpperCase()}` : `${fieldLabel(ab, k)}: ${entryVal(e, k)}`).join('   ·   ');
-      let bem = e.f.bemerkung ? this.wrap(e.f.bemerkung, 'F1', 11, innerW) : [];
-      if (bem.length > 14) bem = bem.slice(0, 13).concat(['… (gekürzt)']);
       const stp = ab === 'R' ? [] : Views.entrySteps(e).map(x => `${ablaufName(ab, x.abschnitt)}: ${x.text}`);
-      const exl = (extras ? this.wrap(extras, 'F1', 9.5, innerW) : []).concat(stp.length ? this.wrapMax('Ablauf – ' + stp.join('   ·   '), 'F1', 9.5, innerW, 6) : []);
-      const wl = ab !== 'R' && e.f.warnung ? this.wrapMax('ACHTUNG: ' + e.f.warnung, 'F2', 11, innerW - 12, 12) : [];   // Warnhinweis: bis 12 Zeilen (vorher still nach 6 abgeschnitten)
-      return { bem, exl, wl, h: 56 + (wl.length ? wl.length * 14 + 10 : 0) + (bem.length ? 22 + bem.length * 14 : 0) + (exl.length ? exl.length * 12 + (bem.length ? 6 : 14) : 0) + 6 };
+      let bem = e.f.bemerkung ? this.full(e.f.bemerkung, 'F1', 11, innerW) : [];
+      let exl = (extras ? this.full(extras, 'F1', 9.5, innerW) : []).concat(stp.length ? this.full('Ablauf – ' + stp.join('   ·   '), 'F1', 9.5, innerW) : []);
+      let wl = ab !== 'R' && e.f.warnung ? this.full('ACHTUNG: ' + e.f.warnung, 'F2', 11, innerW - 12) : [];
+      const hOf = () => gh + 6 + (wl.length ? wl.length * 14 + 10 : 0) + (bem.length ? 22 + bem.length * 14 : 0) + (exl.length ? exl.length * 12 + (bem.length ? 6 : 14) : 0) + 6;
+      let rest = null;
+      if (hOf() > maxH) {
+        const B = bem, E = exl, A = wl; let room = maxH - gh - 12 - 18;                                  // 18 = Zeile „Fortsetzung auf Seite …“
+        const take = (ls, lh, pad) => { const k = Math.max(0, Math.min(ls.length, Math.floor((room - pad) / lh))); if (k) room -= k * lh + pad; return ls.slice(0, k); };
+        wl = take(A, 14, 10); bem = wl.length < A.length ? [] : take(B, 14, 22); exl = wl.length < A.length || bem.length < B.length ? [] : take(E, 12, bem.length ? 6 : 14);
+        const dark = [0.1, 0.11, 0.13], lab = (t, part) => ({ s: t + (part ? ' (FORTSETZUNG)' : ''), font: 'F2', size: 7.5, h: 22, col: [0.45, 0.48, 0.53] });
+        rest = [];
+        if (wl.length < A.length) rest.push(...A.slice(wl.length).map(ln => ({ s: ln, font: 'F2', size: 11, h: 14, col: [0.62, 0.05, 0.25], x: 12, bg: true })));
+        if (bem.length < B.length) rest.push(lab('BEMERKUNG', bem.length), ...B.slice(bem.length).map(ln => ({ s: ln, font: 'F1', size: 11, h: 14, col: dark })));
+        if (exl.length < E.length) rest.push(lab('WEITERE ANGABEN', exl.length), ...E.slice(exl.length).map(ln => ({ s: ln, font: 'F1', size: 10, h: 13, col: dark })));
+      }
+      return { bem, exl, wl, grid, gh, rest, h: hOf() + (rest ? 18 : 0) };
     };
+    const BOX_FOTO = 340, BOX_ALLEIN = H - 84 - 40;       // höchster Infoblock neben Fotos (die Fotos behalten rund die halbe Seite) bzw. ohne Fotos
 
     // ---- Seiten planen ----
-    const pages = [];
+    const pages = [], restOf = new Set();
     chapters.forEach(d => {
       // Zuständig/Dauer nur auf einer Kapitelseite, die es ohnehin gibt – nie eine Seite nur für diese Zeile (ab 2.9.0)
       const zb = d === 'R' && show.f.dauer ? [] : zustBlocks(d);
-      if (multi || blocks[d].length) paginate(zb.concat(blocks[d]), multi ? AV_BAND : AV).forEach((b, i) => pages.push({ chapter: d, band: multi && i === 0, blocks: b, cont: i > 0 }));
+      if (multi || blocks[d].length) paginate(zb.concat(blocks[d]), multi ? AV_BAND : AV).forEach((b, i) => pages.push({ chapter: d, band: multi && i === 0, blocks: b, ctx: b.ctx || '', secs: [...new Set(b.map(x => x.sec).filter(Boolean))] }));
       let pack = null;
+      // Rest eines langen Infoblocks: eigene Seite(n) direkt dahinter, je Eintrag nur einmal (die 2. Phase verweist auf dieselbe Seite)
+      const restPages = (it, m) => { if (!m.rest || restOf.has(it.entry.id)) return; restOf.add(it.entry.id); this.flowPages(m.rest, H - 124 - 46).forEach((ls, i) => pages.push({ rest: it, lines: ls, first0: i === 0 })); };
       items.filter(it => abtOf(it.entry) === d).forEach(it => {
         if (it.kat === 'N') {
-          const m = measure(it.entry);
-          if (!pack || m.h > pack.room) { pack = { pack: [], abt: d, room: H - 84 - 40 }; pages.push(pack); }
+          const m = measure(it.entry, BOX_ALLEIN);
+          if (!pack || m.h > pack.room) { pack = { pack: [], abt: d, room: BOX_ALLEIN }; pages.push(pack); }
           pack.pack.push({ it, m }); pack.room -= m.h + 14;
+          if (m.rest) { restPages(it, m); pack = null; }
           return;
         }
         pack = null;
-        const ph = Repo.photosOf(it.entry.id, it.kat);
-        for (let i = 0; i < Math.max(1, ph.length); i += 4) pages.push({ it, photos: ph.slice(i, i + 4), cont: i > 0, first: i === 0, from: i });
+        const ph = Repo.photosOf(it.entry.id, it.kat), m = measure(it.entry, BOX_FOTO);
+        for (let i = 0; i < Math.max(1, ph.length); i += 4) pages.push({ it, m, photos: ph.slice(i, i + 4), cont: i > 0, first: i === 0, from: i });
+        restPages(it, m);
       });
     });
 
@@ -4245,38 +4321,57 @@ const Pdf = {
     const RH = 14.5;
     const st0 = Repo.stats(showId, inDepts);
     const dateStr = Utils.fmtDate(Date.now());
-    const coverHead = c => {          // zeichnet den Kopf des Deckblatts, gibt die y-Position für das Verzeichnis zurück
+    // Text auf dem Deckblatt (Notiz, Personen) vollständig; was nicht passt, läuft auf der nächsten Seite weiter (ab 2.14.0)
+    const G = [0.25, 0.28, 0.33], rps = inDepts.includes('R') ? Req.persons(showId) : [];      // Requisite: Personen (Person · Rolle) auf dem Deckblatt
+    const coverTxt = (show.f.notiz ? this.flow(show.f.notiz, 'F1', 10, CW, 13, G) : []).concat(rps.length ? [{ s: '', h: 8 }, { s: 'Personen', font: 'F2', size: 11, h: 15, col: [0.07, 0.08, 0.1] }, ...this.flow(rps.map(p => Req.personLabel(p)).join('   ·   '), 'F1', 10, CW, 13, G)] : []);
+    const coverTop = c => {
       let y = H - 60;
       const docName = multi ? 'TECHNIKDOKUMENTATION' : (DEPT[tocAbt] || DEPT.L).name.toUpperCase() + ' – DOKUMENTATION';
       c.rgb(0.45, 0.48, 0.53).text(M, y, docName, 'F2', 10); y -= 34;
-      for (const ln of this.wrapMax(show.f.titel, 'F2', 30, CW, 2)) { c.rgb(0.07, 0.08, 0.1).text(M, y, ln, 'F2', 30); y -= 34; }
-      if (show.f.spielstaette) { c.rgb(0.25, 0.28, 0.33).text(M, y, show.f.spielstaette, 'F1', 14); y -= 22; }
-      c.rgb(0.45, 0.48, 0.53).text(M, y, `Stand ${dateStr}  ·  ${st0.entries} Einträge  ·  ${st0.photos} Fotos` + (opts.kat !== 'all' ? `  ·  nur ${katName(tocAbt, opts.kat)}` : ''), 'F1', 10); y -= 18;
-      if (show.f.notiz) { for (const ln of this.wrapMax(show.f.notiz, 'F1', 10, CW, 4)) { c.rgb(0.25, 0.28, 0.33).text(M, y, ln, 'F1', 10); y -= 13; } }
-      const rps = inDepts.includes('R') ? Req.persons(showId) : [];      // Requisite: Personen (Person · Rolle) auf dem Deckblatt
-      if (rps.length) { y -= 8; c.rgb(0.07, 0.08, 0.1).text(M, y, 'Personen', 'F2', 11); y -= 14;
-        for (const ln of this.wrapMax(rps.map(p => Req.personLabel(p)).join('   ·   '), 'F1', 10, CW, 6)) { c.rgb(0.25, 0.28, 0.33).text(M, y, ln, 'F1', 10); y -= 13; } }
+      const ts = this.full(show.f.titel, 'F2', 30, CW).length > 2 ? 20 : 30;
+      for (const ln of this.full(show.f.titel, 'F2', ts, CW)) { c.rgb(0.07, 0.08, 0.1).text(M, y, ln, 'F2', ts); y -= ts + 4; }
+      if (show.f.spielstaette) for (const ln of this.full(show.f.spielstaette, 'F1', 14, CW)) { c.rgb(...G).text(M, y, ln, 'F1', 14); y -= 22; }
+      c.rgb(0.45, 0.48, 0.53).text(M, y, `Stand ${dateStr}  ·  ${st0.entries} Einträge  ·  ${st0.photos} Fotos` + (opts.kat !== 'all' ? `  ·  nur ${katName(tocAbt, opts.kat)}` : ''), 'F1', 10); return y - 5;
+    };
+    const coverParts = [];
+    { let [a, b] = this.flowTake(coverTxt, coverTop(this._nullC()) - 50); coverParts.push(a); coverParts.push(...this.flowPages(b, H - 80 - 50)); }
+    const coverHead = (c, i) => {          // zeichnet den Kopf einer Deckblatt-Seite, gibt die y-Position für das Verzeichnis zurück
+      let y = i === 0 ? coverTop(c) : (this.title(c.rgb(0.07, 0.08, 0.1), M, H - 56, show.f.titel || '', 16, 10, CW), H - 74);
+      y = this.flowDraw(c, coverParts[i], y);
+      if (i < coverParts.length - 1) return y;
       y -= 12; c.rgb(0.8, 0.82, 0.85, true).line(M, y, W - M, y, 1); y -= 26;
       c.rgb(0.07, 0.08, 0.1).text(M, y, 'Inhalt', 'F2', 16); y -= 14;
       return y;
     };
+    if (coverHead(this._nullC(), coverParts.length - 1) < 46 + 4 * RH) coverParts.push([]);      // „Inhalt“ nicht allein am Seitenende
+    // Spalten: Hauptfeld | Phase | Feld 1 | Feld 2 | Seite. Lange Werte laufen in der Spalte weiter (ab 2.14.0, vorher „…“)
+    const X = [12, 150, 226, 372], WD = [134, 72, 142, CW - 372 - 34];
+    toc.forEach(r => {
+      r.h = RH; if (r.head) return;
+      const it = r.it, ab = abtOf(it.entry), RD = DEPT[ab];
+      r.cells = [(mainVal(it.entry) || (ab === 'R' ? 'Ohne Namen' : '—')) + (subOf(it.entry) ? ' · Sub ' + subOf(it.entry) : ''), ab === 'R' ? (it.kat === 'N' ? 'ohne' : 'mit Foto') : katName(ab, it.kat), entryVal(it.entry, RD.toc[0]), entryVal(it.entry, RD.toc[1])]
+        .map((v, i) => this.full(v || '', i ? 'F1' : 'F2', 9.5, WD[i] - 4));
+      r.h = RH + (Math.max(...r.cells.map(x => x.length)) - 1) * 11.5;
+    });
     const tocPagesRows = [];
     if (opts.cover) {
-      let cap = Math.floor((coverHead(this._nullC()) - 46) / RH), cur = [];
-      toc.forEach(r => {
-        if (cur.length >= cap) { tocPagesRows.push(cur); cur = []; cap = Math.floor((H - 86 - 46) / RH); if (!r.head) cur.push({ head: true, ab: r.ab, cont: true }); }
-        if (r.head && cur.length >= cap - 1) { tocPagesRows.push(cur); cur = []; cap = Math.floor((H - 86 - 46) / RH); }
-        cur.push(r);
+      let room = coverHead(this._nullC(), coverParts.length - 1) - 46, cur = [];
+      const brk = () => { tocPagesRows.push(cur); cur = []; room = H - 86 - 46; };
+      toc.forEach((r, i) => {
+        if (cur.length && (r.h > room || (r.head && r.h + (toc[i + 1] ? toc[i + 1].h : 0) > room))) { brk(); if (!r.head) { cur.push({ head: true, ab: r.ab, cont: true, h: RH }); room -= RH; } }
+        cur.push(r); room -= r.h;
       });
       tocPagesRows.push(cur);
     }
-    const tocPages = tocPagesRows.length;
+    const coverExtra = opts.cover ? coverParts.length - 1 : 0;
+    const tocPages = coverExtra + tocPagesRows.length;
     const total = tocPages + pages.length;
     // Seitenzahlen: je Eintrag-Phase, je Kapitel
-    const firstPage = new Map(), chapPage = {}, entryPage = new Map();
+    const firstPage = new Map(), chapPage = {}, entryPage = new Map(), restPage = new Map();
     pages.forEach((p, i) => {
       const n = tocPages + i + 1;
       if (p.chapter && !chapPage[p.chapter]) chapPage[p.chapter] = n;
+      if (p.rest && p.first0) restPage.set(p.rest.entry.id, n);
       const its = p.pack ? p.pack.map(x => x.it) : p.first ? [p.it] : [];
       its.forEach(it => { firstPage.set(it, n); if (!entryPage.has(it.entry.id)) entryPage.set(it.entry.id, n); });
     });
@@ -4309,7 +4404,7 @@ const Pdf = {
       c.rgb(...col).rect(W - M - pw, H - 58, pw, 24);
       c.rgb(dark ? 0.15 : 1, dark ? 0.12 : 1, dark ? 0 : 1).text(W - M - pw + 12, H - 50, pill, 'F2', 12);
       // Kopfzeile: Titel · Spielstätte (ab 2.6.0)
-      c.rgb(0.07, 0.08, 0.1).text(M, H - 52, this.fit(show.f.titel + (show.f.spielstaette ? ' · ' + show.f.spielstaette : ''), 'F2', 20, CW - pw - 14), 'F2', 20);
+      this.title(c.rgb(0.07, 0.08, 0.1), M, H - 52, show.f.titel + (show.f.spielstaette ? ' · ' + show.f.spielstaette : ''), 20, 11, CW - pw - 14);
       c.rgb(0.85, 0.86, 0.88, true).line(M, H - 70, W - M, H - 70, 0.8);
     };
     /** Infoblock: Raster mit 4 Feldern (Hauptfeld zuerst), darunter Bemerkung und weitere Angaben */
@@ -4319,18 +4414,15 @@ const Pdf = {
       c.rgb(0.55, 0.58, 0.63, true); c.rect(M, boxY, CW, boxH, 'S');
       c.rgb(...col).rect(M, boxY + boxH - 4, CW, 4);
       const cw = CW / 4, rowTop = boxY + boxH - 4;
-      const sb = subOf(e);
-      D.pdf.forEach(([lab, k], i) => {
-        const x = M + i * cw, val = (entryVal(e, k) || '—') + (i === 0 && sb ? '  · Sub ' + sb : '');      // Sub direkt beim Kreis (ab 2.8.1)
-        if (i) c.rgb(0.75, 0.77, 0.8, true).line(x, rowTop - 50, x, rowTop, 0.6);
+      D.pdf.forEach(([lab], i) => {
+        const x = M + i * cw, g = m.grid[i];
+        if (i) c.rgb(0.75, 0.77, 0.8, true).line(x, rowTop - m.gh, x, rowTop, 0.6);
         c.rgb(0.45, 0.48, 0.53).text(x + 10, rowTop - 16, lab, 'F2', 7.5);
-        // lange Werte: erst etwas verkleinern, dann zweizeilig, erst ganz zuletzt kürzen
-        let fs = i === 0 ? 18 : 13; while (fs > 11 && this.width(val, 'F2', fs) > cw - 18) fs -= 0.5;
-        if (this.width(val, 'F2', fs) <= cw - 18) c.rgb(0.07, 0.08, 0.1).text(x + 10, rowTop - 38, val, 'F2', fs);
-        else { const ls = this.wrap(val, 'F2', 10.5, cw - 18); c.rgb(0.07, 0.08, 0.1).text(x + 10, rowTop - 31, ls[0], 'F2', 10.5);
-          if (ls[1]) c.text(x + 10, rowTop - 44, this.fit(ls.slice(1).join(' '), 'F2', 10.5, cw - 18), 'F2', 10.5); }
+        c.rgb(0.07, 0.08, 0.1);
+        if (g.ls.length === 1) c.text(x + 10, rowTop - 38, g.ls[0], 'F2', g.fs);
+        else g.ls.forEach((ln, k) => c.text(x + 10, rowTop - 31 - k * 13, ln, 'F2', g.fs));
       });
-      let y = rowTop - 50;
+      let y = rowTop - m.gh;
       if (m.wl && m.wl.length) { const wh = m.wl.length * 14 + 8;
         c.rgb(1, 0.9, 0.93).rect(M, y - wh, CW, wh); c.rgb(0.75, 0.1, 0.35).rect(M, y - wh, 4, wh);
         m.wl.forEach((ln, k) => c.rgb(0.62, 0.05, 0.25).text(M + 12, y - 14 - k * 14, ln, 'F2', 11)); y -= wh + 2; }
@@ -4339,18 +4431,18 @@ const Pdf = {
       if (m.bem.length) { c.rgb(0.45, 0.48, 0.53).text(M + 10, y, 'BEMERKUNG', 'F2', 7.5); y -= 16;
         m.bem.forEach(ln => { c.rgb(0.1, 0.11, 0.13).text(M + 10, y, ln, 'F1', 11); y -= 14; }); y -= 4; }
       m.exl.forEach(ln => { c.rgb(0.3, 0.33, 0.38).text(M + 10, y, ln, 'F1', 9.5); y -= 12; });
+      if (m.rest) c.rgb(0.07, 0.08, 0.1).text(M + 10, boxY + 8, `Text geht weiter auf Seite ${restPage.get(e.id)}`, 'F2', 10);
     };
 
     // ---- Deckblatt / Inhaltsverzeichnis ----
     let pageNo = 0;
+    for (let i = 0; i < coverExtra; i++) { const c = C(); pageNo++; c.rgb(0.1, 0.12, 0.15).rect(0, H - 14, W, 14); coverHead(c, i); footer(c, pageNo, null); writePage(c.get(), {}); }
     tocPagesRows.forEach((rows, tp) => {
       const c = C(); pageNo++;
       c.rgb(0.1, 0.12, 0.15).rect(0, H - 14, W, 14);
-      let y = tp === 0 ? coverHead(c) : (c.rgb(0.07, 0.08, 0.1).text(M, H - 60, 'Inhalt (Fortsetzung)', 'F2', 16), H - 74);
-      // Spalten (eine Spalte, volle Breite – nichts wird abgeschnitten): Hauptfeld | Phase | Feld 1 | Feld 2 | Seite
-      const X = [12, 150, 226, 372], WD = [134, 72, 142, CW - 372 - 34];
+      let y = tp === 0 ? coverHead(c, coverParts.length - 1) : (c.rgb(0.07, 0.08, 0.1).text(M, H - 60, 'Inhalt (Fortsetzung)', 'F2', 16), H - 74);
       rows.forEach((r, k) => {
-        const yy = y - k * RH, base = yy - RH * 0.7;
+        const yy = y, base = yy - RH * 0.7; y -= r.h;
         if (r.head) {
           const HD = DEPT[r.ab];
           c.rgb(...katRgb(r.ab, 'A')).rect(M, yy - RH + 0.5, CW, RH - 1);
@@ -4362,12 +4454,11 @@ const Pdf = {
           lab.forEach((l, i) => { if (i) c.rgb(1, 1, 1).text(M + X[i], base, l, 'F2', 6.5); });
           return;
         }
-        const it = r.it, ab = abtOf(it.entry), RD = DEPT[ab];
-        if (k % 2 === 0) c.rgb(0.95, 0.955, 0.965).rect(M, yy - RH, CW, RH);
-        c.rgb(...katRgb(ab, it.kat)).rect(M, yy - RH + 1, 5, RH - 2);
-        const vals = [(mainVal(it.entry) || (ab === 'R' ? 'Ohne Namen' : '—')) + (subOf(it.entry) ? ' · Sub ' + subOf(it.entry) : ''), ab === 'R' ? (it.kat === 'N' ? 'ohne' : 'mit Foto') : katName(ab, it.kat), entryVal(it.entry, RD.toc[0]), entryVal(it.entry, RD.toc[1])];
-        vals.forEach((v, i) => { const b = i === 0;
-          c.rgb(b ? 0.07 : 0.25, b ? 0.08 : 0.28, b ? 0.1 : 0.33).text(M + X[i], base, this.fit(v, b ? 'F2' : 'F1', 9.5, WD[i] - 4), b ? 'F2' : 'F1', 9.5); });
+        const it = r.it, ab = abtOf(it.entry);
+        if (k % 2 === 0) c.rgb(0.95, 0.955, 0.965).rect(M, yy - r.h, CW, r.h);
+        c.rgb(...katRgb(ab, it.kat)).rect(M, yy - r.h + 1, 5, r.h - 2);
+        r.cells.forEach((ls, i) => { const b = i === 0; c.rgb(b ? 0.07 : 0.25, b ? 0.08 : 0.28, b ? 0.1 : 0.33);
+          ls.forEach((ln, j) => c.text(M + X[i], base - j * 11.5, ln, b ? 'F2' : 'F1', 9.5)); });
         c.rgb(0.07, 0.08, 0.1).textR(W - M - 2, base, String(firstPage.get(it)), 'F1', 9.5);
       });
       footer(c, pageNo, null);
@@ -4394,38 +4485,37 @@ const Pdf = {
         c.rgb(...dk).rect(0, H - 128, W, 128); c.rgb(...lt).rect(0, H - 136, W, 8);
         const n = new Set(items.filter(it => abtOf(it.entry) === d).map(it => it.entry.id)).size;
         c.rgb(1, 1, 1).text(M, H - 44, 'KAPITEL', 'F2', 10).textR(W - M, H - 44, `${n} Einträge`, 'F2', 11)
-          .text(M, H - 86, D.name, 'F2', 34).text(M, H - 110, this.fit(show.f.titel + (show.f.spielstaette ? ' · ' + show.f.spielstaette : ''), 'F1', 13, CW), 'F1', 13);
+          .text(M, H - 86, D.name, 'F2', 34).text(M, H - 110, ...this.headTxt(show.f.titel + (show.f.spielstaette ? ' · ' + show.f.spielstaette : ''), 13, 8, CW, 'F1'));
         y = H - 166;
       } else {
-        pageHead(c, d, 'A', (multi ? D.short.toUpperCase() + ' · ' : '') + (d === 'R' ? 'EINRICHTEN' : 'EINRICHTUNG') + (pg.cont ? ' (F.)' : ''));
+        // Plakette: Abteilung · Abschnitt, um den es auf dieser Seite geht (ab 2.14.0; vorher immer „EINRICHTEN“, auch beim Ablauf, und „(F.)“ für Fortsetzung)
+        pageHead(c, d, 'A', `${D.short.toUpperCase()} · ${pg.secs.length === 1 ? pg.secs[0] : 'EINRICHTUNG'}`);
+        if (pg.ctx) c.rgb(0.4, 0.43, 0.48).text(M, H - 86, ...this.headTxt(pg.ctx + ' (Fortsetzung)', 9, 6, CW));
         y = H - 96;
       }
       if (!pg.blocks.length && pg.band) c.rgb(0.45, 0.48, 0.53).text(M, y - 12, 'Keine Einrichtung und keine Punkte für vor der Vorstellung eingetragen.', 'F1', 10.5);
       for (const b of pg.blocks) {
         if (b.t === 'head' && b.big) {                 // Requisite: große Abschnitts-Überschrift (Ablauf, Allgemeine Infos)
-          c.rgb(...dk).text(M, y - 18, b.text, 'F2', 16); c.rgb(...dk, true).line(M, y - 26, W - M, y - 26, 1.5);
+          c.rgb(...dk).text(M, y - 18, ...this.headTxt(b.text, 16, 8, CW)); c.rgb(...dk, true).line(M, y - 26, W - M, y - 26, 1.5);
         } else if (b.t === 'ritem') {                  // Requisite: ein Ablauf-Eintrag, groß gesetzt
-          c.rgb(0.2, 0.22, 0.26, true).rect(M + 2, y - 26, 16, 16, 'S');
-          const x = M + 30; let yy = y - 10;
-          b.wl.forEach(ln => { yy -= 14; c.rgb(0.42, 0.25, 0.02).text(x, yy + 3, ln, 'F2', 11.5); });
-          b.tl.forEach(ln => { yy -= 17; c.rgb(0.05, 0.06, 0.08).text(x, yy + 3, ln, 'F2', 14); });
-          b.il.forEach(ln => { yy -= 15; c.rgb(0.12, 0.13, 0.16).text(x, yy + 2, ln, 'F1', 12); });
-          b.ml.forEach(ln => { yy -= 14; c.rgb(0.32, 0.34, 0.38).text(x, yy + 2, ln, 'F1', 11); });
-          const pn = b.entry && Repo.photosOf(b.entry.id).length && entryPage.get(b.entry.id);
+          if (!b.cont) c.rgb(0.2, 0.22, 0.26, true).rect(M + 2, y - 26, 16, 16, 'S');
+          const x = M + 30, ST = { w: [0.42, 0.25, 0.02, 'F2', 11.5, 3], t: [0.05, 0.06, 0.08, 'F2', 14, 3], i: [0.12, 0.13, 0.16, 'F1', 12, 2], m: [0.32, 0.34, 0.38, 'F1', 11, 2] }; let yy = y - 10;
+          b.ls.forEach(([k, ln]) => { const z = ST[k]; yy -= RL[k]; c.rgb(z[0], z[1], z[2]).text(x, yy + z[5], ln, z[3], z[4]); });
+          const pn = !b.cont && b.entry && Repo.photosOf(b.entry.id).length && entryPage.get(b.entry.id);
           if (pn) c.rgb(0.2, 0.22, 0.26).textR(W - M, y - 22, 'Foto S. ' + pn, 'F2', 11);
-          c.rgb(0.78, 0.8, 0.84, true).line(M, y - b.h + 2, W - M, y - b.h + 2, 0.6);
+          if (!b.open) c.rgb(0.78, 0.8, 0.84, true).line(M, y - b.h + 2, W - M, y - b.h + 2, 0.6);
         } else if (b.t === 'head') {
-          c.rgb(...dk).text(M, y - 12, b.text, 'F2', 10.5); c.rgb(...dk, true).line(M, y - 18, W - M, y - 18, 1);
+          c.rgb(...dk).text(M, y - 12, ...this.headTxt(b.text, 10.5, 6, CW)); c.rgb(...dk, true).line(M, y - 18, W - M, y - 18, 1);
         } else if (b.t === 'sub') {
-          c.rgb(0.4, 0.43, 0.48).text(M, y - 12, b.text, 'F2', 8.5);
+          c.rgb(0.4, 0.43, 0.48).text(M, y - 12, ...this.headTxt(b.text, 8.5, 5, CW));
         } else if (b.t === 'text') {
           b.lines.forEach((ln, k) => c.rgb(0.1, 0.11, 0.13).text(M, y - 11 - k * 14, ln, b.bold ? 'F2' : 'F1', 11));
         } else if (b.t === 'chk') {
-          c.rgb(0.3, 0.32, 0.36, true).rect(M + 1, y - 13, 11, 11, 'S');
+          if (!b.cont) c.rgb(0.3, 0.32, 0.36, true).rect(M + 1, y - 13, 11, 11, 'S');
           const tx = M + (b.n ? 44 : 24);
-          if (b.n) c.rgb(...dk).text(M + 20, y - 11, b.n + '.', 'F2', 11);
+          if (b.n && !b.cont) c.rgb(...dk).text(M + 20, y - 11, b.n + '.', 'F2', 11);
           b.lines.forEach((ln, k) => c.rgb(0.1, 0.11, 0.13).text(tx, y - 11 - k * 14, ln, 'F1', 11));
-          if (b.entry) { const pn = entryPage.get(b.entry.id); c.rgb(0.4, 0.43, 0.48).text(tx, y - 11 - b.lines.length * 14 + 1, this.fit(`-> ${[mainVal(b.entry), b.entry.f.element].filter(Boolean).join(' · ')}${pn ? `, Seite ${pn}` : ''}`, 'F1', 9, CW - (tx - M)), 'F1', 9); }
+          if (b.entry) refLines(b.entry, entryPage.get(b.entry.id), CW - (tx - M)).forEach((ln, k) => c.rgb(0.4, 0.43, 0.48).text(tx, y - 10 - b.lines.length * 14 - k * 11, ln, 'F1', 9));
         } else if (b.t === 'thead') {
           c.rgb(0.93, 0.94, 0.95).rect(M, y - b.h, CW, b.h);
           b.cols.forEach(([l, x]) => c.rgb(0.4, 0.43, 0.48).text(M + x + 6, y - 12, l, 'F2', 7));
@@ -4435,10 +4525,10 @@ const Pdf = {
           c.rgb(0.82, 0.84, 0.87, true).line(M, y - b.h, W - M, y - b.h, 0.5);
         } else if (b.t === 'rrow') {
           if (b.bold) c.rgb(0.95, 0.96, 0.97).rect(M, y - b.h, CW, b.h);
-          if (b.box) c.rgb(0.3, 0.32, 0.36, true).rect(M + 4, y - 13, 10, 10, 'S');
+          if (b.box && !b.cont) c.rgb(0.3, 0.32, 0.36, true).rect(M + 4, y - 13, 10, 10, 'S');
           const bc = b.bc ?? 0;
           b.cells.forEach((ls, i) => { const col = b.cols[i], x = M + col[1] + 6 + (i === bc && b.indent ? 14 : 0);
-            if (col[0] === 'SEITE' || col[0] === 'FOTO') { const pn = b.entry && Repo.photosOf(b.entry.id).length && entryPage.get(b.entry.id); if (pn) c.rgb(0.25, 0.28, 0.33).text(x, y - 13, 'Foto S. ' + pn, 'F2', 9); return; }
+            if (col[0] === 'SEITE' || col[0] === 'FOTO') { const pn = !b.cont && b.entry && Repo.photosOf(b.entry.id).length && entryPage.get(b.entry.id); if (pn) c.rgb(0.25, 0.28, 0.33).text(x, y - 13, 'Foto S. ' + pn, 'F2', 9); return; }
             const fs = b.fs || 10;
             ls.forEach((ln, k) => { const bold = b.bold || (i === bc && (b.boldN == null || k < b.boldN));
               c.rgb(bold ? 0.1 : 0.3, bold ? 0.11 : 0.32, bold ? 0.13 : 0.36).text(x, y - (fs + 3) - k * (fs + 3), ln, bold ? 'F2' : 'F1', bold ? fs : fs - 0.5); }); });
@@ -4456,7 +4546,7 @@ const Pdf = {
         } else if (b.t === 'img') {
           const im = await embedJpeg(b.b, images);
           if (im) { const s = b.size, ih = s * im.info.h / im.info.w; c.img(im.name, M, y - 4 - ih, s, ih); c.rgb(0.75, 0.77, 0.8, true).rect(M, y - 4 - ih, s, ih, 'S');
-            if (b.cap) c.rgb(0.4, 0.43, 0.48).text(M + s + 10, y - 16, this.fit(b.cap, 'F1', 9, CW - s - 10), 'F1', 9); }
+            if (b.cap) this.full(b.cap, 'F1', 9, CW - s - 10).forEach((ln, k) => c.rgb(0.4, 0.43, 0.48).text(M + s + 10, y - 16 - k * 11, ln, 'F1', 9)); }
           else c.rgb(0.6, 0.62, 0.66).text(M, y - 14, 'Foto fehlt auf diesem Gerät', 'F1', 9);
         }
         y -= b.h;
@@ -4480,6 +4570,14 @@ const Pdf = {
     const nContent = pages.filter(p => p.it || p.pack).length;
     for (const pg of pages) {
       if (pg.chapter) { await drawChapter(pg); continue; }
+      if (pg.rest) {                                   // Folgeseite mit dem Rest eines langen Infoblocks
+        pageNo++; const c = C(), e = pg.rest.entry, ab = abtOf(e), kat = pg.rest.kat;
+        pageHead(c, ab, kat === 'N' ? 'A' : kat, `${DEPT[ab].short} · Fortsetzung`.toUpperCase());
+        const rl = DEPT[ab].mainLabel.toUpperCase(), rw = Math.max(44, this.width(rl, 'F2', 9) + 12);
+        c.rgb(0.45, 0.48, 0.53).text(M, H - 92, rl, 'F2', 9); this.title(c.rgb(0.07, 0.08, 0.1), M + rw, H - 94, mainVal(e) || '—', 18, 11, CW - rw);
+        this.flowDraw(c, pg.lines, H - 112);
+        footer(c, pageNo, 'A', ab); writePage(c.get(), {}); continue;
+      }
       if (pg.pack) { drawPack(pg); done++; onProgress && onProgress(done, nContent); continue; }
       pageNo++;
       const { it } = pg, e = it.entry, ab = abtOf(e), D = DEPT[ab];
@@ -4488,13 +4586,13 @@ const Pdf = {
       const kreisTxt = mainVal(e) || '—', ml = D.mainLabel.toUpperCase(), mw = this.width(ml, 'F2', 9) + 12;
       c.rgb(0.45, 0.48, 0.53).text(M, H - 96, ml, 'F2', 9);
       const sbT = subOf(e) ? 'SUB ' + subOf(e) : '', sbW = sbT ? this.width(sbT, 'F2', 15) + 16 : 0;
-      let ks = 30; while (ks > 14 && this.width(kreisTxt, 'F2', ks) > CW - 150 - sbW) ks -= 2;
-      // sehr langer Kreis: nicht mehr über den Seitenrand hinaus (ab 2.8.3), vollständig steht er im Infoblock
-      const kreisDraw = this.fit(kreisTxt, 'F2', ks, CW - Math.max(44, mw) - sbW - 8);
-      c.rgb(0.07, 0.08, 0.1).text(M + Math.max(44, mw), H - 100, kreisDraw, 'F2', ks);
-      if (sbT) c.rgb(0.25, 0.28, 0.33).text(M + Math.max(44, mw) + this.width(kreisDraw, 'F2', ks) + 14, H - 100, sbT, 'F2', 15);
-      if (pg.cont) c.rgb(0.45, 0.48, 0.53).textR(W - M, H - 96, `Fortsetzung · Fotos ${pg.from + 1}–${pg.from + pg.photos.length}`, 'F1', 9);
-      const m = measure(e), boxY = 40;
+      const contT = pg.cont ? `Fortsetzung · Fotos ${pg.from + 1}–${pg.from + pg.photos.length}` : '', contW = contT ? this.width(contT, 'F1', 9) + 14 : 0, kx = M + Math.max(44, mw);
+      // Hauptfeld groß; sehr lange Werte kleiner und zweizeilig – vollständig steht er außerdem im Infoblock
+      const kl = this.titleLines(kreisTxt, 30, 12, CW - Math.max(44, mw) - sbW - contW);
+      kl.forEach(([t, dy, fs]) => c.rgb(0.07, 0.08, 0.1).text(kx, H - 100 + dy, t, 'F2', fs));
+      if (sbT) c.rgb(0.25, 0.28, 0.33).text(kx + Math.max(...kl.map(([t, , fs]) => this.width(t, 'F2', fs))) + 14, H - 100, sbT, 'F2', 15);
+      if (contT) c.rgb(0.45, 0.48, 0.53).textR(W - M, H - 96, contT, 'F1', 9);
+      const m = pg.m, boxY = 40;
       drawBox(c, e, it.kat, boxY, m);
       // Fotos: 1–2 groß untereinander, 3–4 im 2×2-Raster
       const top = H - 116, bottom = boxY + m.h + 14, avH = top - bottom, avW = CW;
@@ -4531,9 +4629,9 @@ const Pdf = {
         const ih = s * info.h / info.w;
         c.img(name, x, yy + (s - ih) / 2, s, ih);
         c.rgb(0.75, 0.77, 0.8, true); c.rect(x, yy + (s - ih) / 2, s, ih, 'S');
-        const lbl = this.fit(`Foto ${pg.from + k + 1}${ab === 'R' && p.f.cap ? ' – ' + p.f.cap : ''}`, 'F2', 8, s - 22);
-        c.rgb(0, 0, 0).rect(x + 6, yy + (s - ih) / 2 + ih - 20, this.width(lbl, 'F2', 8) + 10, 14);
-        c.rgb(1, 1, 1).text(x + 11, yy + (s - ih) / 2 + ih - 16, lbl, 'F2', 8);
+        const lbl = this.full(`Foto ${pg.from + k + 1}${ab === 'R' && p.f.cap ? ' – ' + p.f.cap : ''}`, 'F2', 8, s - 22), lt0 = yy + (s - ih) / 2 + ih;
+        c.rgb(0, 0, 0).rect(x + 6, lt0 - 20 - (lbl.length - 1) * 10, Math.max(...lbl.map(t => this.width(t, 'F2', 8))) + 10, 14 + (lbl.length - 1) * 10);
+        lbl.forEach((t, j) => c.rgb(1, 1, 1).text(x + 11, lt0 - 16 - j * 10, t, 'F2', 8));
         dta = null;
       }
       footer(c, pageNo, it.kat, ab);
@@ -4644,8 +4742,8 @@ const Pdf = {
       its.forEach(i => {
         if (i.group !== lastG) { rows.push({ t: 'group', label: i.group, h: 18 }); lastG = i.group; }
         const hk = run.f['h:' + i.key], bold = !(hk && hk.ok);                      // offene Punkte fett → mit fetter Schrift umbrechen
-        const lines = this.wrapMax(i.text, bold ? 'F2' : 'F1', 10.5, W - 2 * M - 170, 8);
-        rows.push({ t: 'item', d, i, h: Math.max(18, lines.length * 13 + 6), lines });
+        const all = this.full(i.text, bold ? 'F2' : 'F1', 10.5, W - 2 * M - 170);
+        for (let k = 0; k < all.length; k += 40) { const lines = all.slice(k, k + 40); rows.push({ t: 'item', d, i, cont: k > 0, h: Math.max(18, lines.length * 13 + 6), lines }); }
       });
     });
     const open = items.filter(i => { const h = run.f['h:' + i.key]; return !(h && h.ok); });
@@ -4661,13 +4759,13 @@ const Pdf = {
       let y = H - 52;
       if (pi === 0) {
         c.rgb(0.45, 0.48, 0.53).text(M, y + 8, 'VORSTELLUNGS-CHECKLISTE · PROTOKOLL', 'F2', 9); y -= 22;
-        c.rgb(0.07, 0.08, 0.1).text(M, y, this.fit(show.f.titel, 'F2', 24, W - 2 * M), 'F2', 24); y -= 22;
+        c.rgb(0.07, 0.08, 0.1).text(M, y, ...this.headTxt(show.f.titel, 24, 9, W - 2 * M)); y -= 22;
         c.rgb(0.25, 0.28, 0.33).text(M, y, [show.f.spielstaette, run.f.titel, run.f.datum && !String(run.f.titel || '').includes(Utils.fmtDate(new Date(run.f.datum + 'T12:00').getTime(), false)) ? Utils.fmtDate(new Date(run.f.datum + 'T12:00').getTime(), false) : ''].filter(Boolean).join('  ·  '), 'F1', 12); y -= 20;
         c.rgb(0.07, 0.08, 0.1).text(M, y, `${pr.done} von ${pr.all} Punkten erledigt`, 'F2', 12);
         c.rgb(0.88, 0.89, 0.91).rect(M + 200, y - 2, W - 2 * M - 200, 10); c.rgb(0.25, 0.65, 0.42).rect(M + 200, y - 2, (W - 2 * M - 200) * (pr.all ? pr.done / pr.all : 0), 10);
         y -= 26;
         c.rgb(0.45, 0.48, 0.53).text(M + 22, y, 'PUNKT', 'F2', 7).text(W - M - 132, y, 'UHRZEIT', 'F2', 7).text(W - M - 84, y, 'GERÄT', 'F2', 7); y -= 12;
-      } else { c.rgb(0.07, 0.08, 0.1).text(M, y, this.fit(`${show.f.titel} – ${run.f.titel} (Fortsetzung)`, 'F2', 14, W - 2 * M), 'F2', 14); y -= 30; }
+      } else { c.rgb(0.07, 0.08, 0.1).text(M, y, ...this.headTxt(`${show.f.titel} – ${run.f.titel} (Fortsetzung)`, 14, 8, W - 2 * M)); y -= 30; }
       rs.forEach(r => {
         if (r.t === 'dept') {
           c.rgb(...katRgb(r.d, 'A')).rect(M, y - 18, W - 2 * M, 20); c.rgb(1, 1, 1).text(M + 8, y - 12, r.label, 'F2', 11);
@@ -4676,10 +4774,11 @@ const Pdf = {
         } else {
           const h = run.f['h:' + r.i.key], ok = h && h.ok;
           if (!ok) c.rgb(1, 0.92, 0.95).rect(M, y - r.h + 2, W - 2 * M, r.h - 2);          // offene Punkte hervorheben
-          c.rgb(0.35, 0.37, 0.42, true).rect(M + 4, y - 14, 11, 11, 'S');
-          if (ok) { c.rgb(0.13, 0.55, 0.33, true).line(M + 6, y - 9, M + 9, y - 12.5, 1.6); c.line(M + 9, y - 12.5, M + 14, y - 5, 1.6); }
+          if (!r.cont) c.rgb(0.35, 0.37, 0.42, true).rect(M + 4, y - 14, 11, 11, 'S');
+          if (ok && !r.cont) { c.rgb(0.13, 0.55, 0.33, true).line(M + 6, y - 9, M + 9, y - 12.5, 1.6); c.line(M + 9, y - 12.5, M + 14, y - 5, 1.6); }
           r.lines.forEach((ln, k) => c.rgb(0.1, 0.11, 0.13).text(M + 22, y - 12 - k * 13, ln, ok ? 'F1' : 'F2', 10.5));
-          if (h && zoned) c.rgb(0.25, 0.28, 0.33).text(W - M - 140, y - 12, (ok ? '' : 'zur. ') + RunList.fmtTime(h.at) + ' ' + zone(h.at), 'F1', 8)
+          if (r.cont) { /* Zeit und Gerät stehen am Anfang des Punkts */ }
+          else if (h && zoned) c.rgb(0.25, 0.28, 0.33).text(W - M - 140, y - 12, (ok ? '' : 'zur. ') + RunList.fmtTime(h.at) + ' ' + zone(h.at), 'F1', 8)
             .text(W - M - 70, y - 12, this.fit(h.dev || '', 'F1', 9, 70), 'F1', 9);
           else if (h) c.rgb(0.25, 0.28, 0.33).text(W - M - 132, y - 12, (ok ? '' : 'zurück ') + RunList.fmtTime(h.at), 'F1', 9.5)
             .text(W - M - 84, y - 12, this.fit(h.dev || '', 'F1', 9.5, 84), 'F1', 9.5);
@@ -9345,40 +9444,79 @@ Object.assign(Pdf, {
     };
     // ---- Deckblatt: Kopf und Übersicht (eine Zeile je Foto, Cues ohne Foto als eigene Zeile) ----
     const st = Cues.stats(listId);
-    const coverHead = c => {
+    const coverTop = c => {
       let y = H - 60;
       c.rgb(...RED).rect(0, H - 14, W, 14);
       c.rgb(0.45, 0.48, 0.53).text(M, y, 'CUE-FOTOS · LICHTSTIMMUNGEN', 'F2', 10); y -= 34;
-      for (const ln of this.wrapMax(l.f.titel || 'Cue-Fotos', 'F2', 28, CW, 2)) { c.rgb(0.07, 0.08, 0.1).text(M, y, ln, 'F2', 28); y -= 32; }
+      const ts = this.full(l.f.titel || 'Cue-Fotos', 'F2', 28, CW).length > 2 ? 18 : 28;
+      for (const ln of this.full(l.f.titel || 'Cue-Fotos', 'F2', ts, CW)) { c.rgb(0.07, 0.08, 0.1).text(M, y, ln, 'F2', ts); y -= ts + 4; }
       const sub = [l.f.spielstaette, termin].filter(Boolean).join('  ·  ');
       if (sub) { c.rgb(0.25, 0.28, 0.33).text(M, y, sub, 'F1', 14); y -= 22; }
       c.rgb(0.45, 0.48, 0.53).text(M, y, `${st.cues} Cues  ·  ${shots.length} Fotos${st.empty ? `  ·  ${st.empty} ohne Foto` : ''}  ·  Stand ${stand}`, 'F1', 10); y -= 18;
-      if (l.f.notiz) for (const ln of this.wrapMax(l.f.notiz, 'F1', 10, CW, 4)) { c.rgb(0.25, 0.28, 0.33).text(M, y, ln, 'F1', 10); y -= 13; }
+      return y + 13;
+    };
+    // Notiz der Liste vollständig; was nicht aufs Deckblatt passt, läuft auf der nächsten Seite weiter (ab 2.14.0)
+    const coverParts = [];
+    { const [a, b] = this.flowTake(l.f.notiz ? this.flow(l.f.notiz, 'F1', 10, CW, 13, [0.25, 0.28, 0.33]) : [], coverTop(this._nullC()) - 50); coverParts.push(a, ...this.flowPages(b, H - 80 - 50)); }
+    const coverHead = (c, i) => {
+      let y = i === 0 ? coverTop(c) : (c.rgb(...RED).rect(0, H - 14, W, 14), this.title(c.rgb(0.07, 0.08, 0.1), M, H - 56, head, 16, 10, CW), H - 74);
+      y = this.flowDraw(c, coverParts[i], y);
+      if (i < coverParts.length - 1) return y;
       y -= 10; c.rgb(0.8, 0.82, 0.85, true).line(M, y, W - M, y, 1); y -= 26;
       c.rgb(0.07, 0.08, 0.1).text(M, y, 'Inhalt', 'F2', 16); y -= 12;
       return y;
     };
     const rows = [];
     cues.forEach(c => { const ims = Cues.imgsOf(c.id); if (!ims.length) rows.push({ c, im: null }); else ims.forEach((im, i) => rows.push({ c, im, i })); });
-    const RH = 15, coverPages = [];
-    if (opts.cover !== false || !shots.length) {
-      let cap = Math.floor((coverHead(this._nullC()) - 50) / RH) - 1, cur = [];
-      rows.forEach(r => { if (cur.length >= cap) { coverPages.push(cur); cur = []; cap = Math.floor((H - 90 - 50) / RH) - 1; } cur.push(r); });
+    const RH = 15, coverPages = [], X = [0, 64, 104, 262, CW - 50], WD = [62, 38, 154, CW - 50 - 262 - 6, 50];
+    rows.forEach(r => {                                   // lange Namen und Notizen laufen in der Spalte weiter (ab 2.14.0, vorher „…“)
+      const note = r.im ? [r.im.f.hinweis ? '[!] ' + r.im.f.hinweis : '', r.im.f.notiz || r.c.f.notiz || ''].filter(Boolean).join(' · ') : (r.c.f.notiz || '');
+      r.cells = [r.c.f.nr, r.im ? Cues.letter(r.i) : '–', r.c.f.name || '', note].map((v, i) => this.full(v || '', i ? 'F1' : 'F2', 9.5, WD[i] - 4));
+    });
+    const withCover = opts.cover !== false || !shots.length;
+    if (withCover) {
+      if (coverHead(this._nullC(), coverParts.length - 1) < 50 + 5 * RH) coverParts.push([]);
+      const MAXL = 50, rowH = r => RH + (Math.max(...r.cells.map(x => x.length)) - 1) * 11.5;
+      let room = coverHead(this._nullC(), coverParts.length - 1) - 50 - RH, cur = [];
+      rows.forEach(r0 => {
+        let r = r0;
+        while (r) {                                        // sehr lange Notiz: Zeile auf der nächsten Seite fortsetzen
+          const n = Math.max(...r.cells.map(x => x.length)); let next = null;
+          if (n > MAXL) { next = Object.assign({}, r, { cont: true, cells: r.cells.map(x => x.slice(MAXL)) }); r = Object.assign({}, r, { cells: r.cells.map(x => x.slice(0, MAXL)) }); }
+          r.h = rowH(r); if (cur.length && r.h > room) { coverPages.push(cur); cur = []; room = H - 90 - 50 - RH; }
+          cur.push(r); room -= r.h; r = next;
+        }
+      });
       coverPages.push(cur);
     }
-    const total = coverPages.length + shots.length;
-    const pageOf = new Map(); shots.forEach((s, k) => pageOf.set(s.im.id, coverPages.length + k + 1));
+    const coverExtra = withCover ? coverParts.length - 1 : 0;
+    // Text unter dem Foto: vollständig; das Foto behält mindestens 300 pt, der Rest steht auf einer Folgeseite (ab 2.14.0, vorher gekürzt)
+    const lab = t => [{ s: t, font: 'F2', size: 7.5, h: 16, col: [0.45, 0.48, 0.53] }];
+    let pn = coverExtra + coverPages.length;
+    shots.forEach(x => {
+      const { c: cue, im } = x, pad = { s: '', size: 1, h: 5, bg: true };
+      const txt = [...(cue.f.name ? this.flow(cue.f.name, 'F2', 15, CW, 18, [0.07, 0.08, 0.1]) : []),
+        ...(im.f.hinweis ? [{ s: '', h: 4 }, pad, ...this.flow('HINWEIS: ' + im.f.hinweis, 'F2', 12, CW - 20, 15, [0.62, 0.05, 0.25], { x: 12, bg: true }), pad] : []),
+        ...(im.f.notiz ? [...lab('NOTIZ'), ...this.flow(im.f.notiz, 'F1', 12, CW, 15, [0.1, 0.11, 0.13])] : []),
+        ...(cue.f.notiz ? [...lab('NOTIZ ZUR CUE'), ...this.flow(cue.f.notiz, 'F1', 11, CW, 14, [0.25, 0.28, 0.33])] : [])];
+      const max = H - 78 - 300 - 34 - 40 - 14, hAll = txt.reduce((n, l) => n + l.h, 0);
+      const [a, b] = hAll <= max ? [txt, []] : this.flowTake(txt, max - 18);
+      x.txt = a; x.more = this.flowPages(b, H - 100 - 50); x.textH = 34 + a.reduce((n, l) => n + l.h, 0) + (b.length ? 18 : 0);
+      x.page = ++pn; pn += x.more.length;
+    });
+    const total = pn;
+    const pageOf = new Map(); shots.forEach(s => pageOf.set(s.im.id, s.page));
     const footer = (c, n) => {
       c.rgb(...RED).rect(0, 0, W, 14);
       c.rgb(0.45, 0.48, 0.53).text(M, 24, this.fit(`Doku VT ${APP_VERSION}  ·  Cue-Fotos  ·  ${head}  ·  Stand ${stand}`, 'F1', 8, CW - 70), 'F1', 8)
         .textR(W - M, 24, `Seite ${n} / ${total}`, 'F1', 8);
     };
     let pageNo = 0;
-    const X = [0, 64, 104, 262, CW - 50], WD = [62, 38, 154, CW - 50 - 262 - 6, 50];
+    for (let i = 0; i < coverExtra; i++) { const c = this._canvas(); pageNo++; coverHead(c, i); footer(c, pageNo); writePage(c.get(), {}); }
     coverPages.forEach((rs, ci) => {
       const c = this._canvas(); pageNo++;
       let y;
-      if (ci === 0) y = coverHead(c);
+      if (ci === 0) { y = coverHead(c, coverParts.length - 1); }
       else { c.rgb(...RED).rect(0, H - 14, W, 14); c.rgb(0.07, 0.08, 0.1).text(M, H - 60, 'Inhalt (Fortsetzung)', 'F2', 16); y = H - 76; }
       if (!rows.length) c.rgb(0.45, 0.48, 0.53).text(M, y - 16, 'Diese Liste enthält noch keine Cues.', 'F1', 11);
       else {
@@ -9387,13 +9525,12 @@ Object.assign(Pdf, {
         y -= RH;
         rs.forEach((r, k) => {
           const base = y - RH * 0.7;
-          if (k % 2) c.rgb(0.965, 0.97, 0.975).rect(M, y - RH, CW, RH);
-          const note = r.im ? [r.im.f.hinweis ? '[!] ' + r.im.f.hinweis : '', r.im.f.notiz || r.c.f.notiz || ''].filter(Boolean).join(' · ') : (r.c.f.notiz || '');
-          const vals = [r.c.f.nr, r.im ? Cues.letter(r.i) : '–', r.c.f.name || '', note];
-          vals.forEach((v, i) => { const bold = i === 0; c.rgb(bold ? 0.07 : 0.25, bold ? 0.08 : 0.28, bold ? 0.1 : 0.33).text(M + X[i] + 4, base, this.fit(v || '', bold ? 'F2' : 'F1', 9.5, WD[i] - 4), bold ? 'F2' : 'F1', 9.5); });
-          if (r.im) c.rgb(0.07, 0.08, 0.1).textR(W - M - 4, base, String(pageOf.get(r.im.id)), 'F1', 9.5);
+          if (k % 2) c.rgb(0.965, 0.97, 0.975).rect(M, y - r.h, CW, r.h);
+          r.cells.forEach((ls, i) => { const bold = i === 0; c.rgb(bold ? 0.07 : 0.25, bold ? 0.08 : 0.28, bold ? 0.1 : 0.33); ls.forEach((ln, j) => c.text(M + X[i] + 4, base - j * 11.5, ln, bold ? 'F2' : 'F1', 9.5)); });
+          if (r.cont) { /* Seitenzahl steht am Anfang der Zeile */ }
+          else if (r.im) c.rgb(0.07, 0.08, 0.1).textR(W - M - 4, base, String(pageOf.get(r.im.id)), 'F1', 9.5);
           else c.rgb(0.6, 0.62, 0.66).textR(W - M - 4, base, 'kein Foto', 'F1', 8.5);
-          y -= RH;
+          y -= r.h;
         });
       }
       footer(c, pageNo); writePage(c.get(), {});
@@ -9404,17 +9541,14 @@ Object.assign(Pdf, {
       const c = this._canvas(), images = {}; pageNo++;
       const { c: cue, im, i, n } = s, lt = Cues.letter(i);
       const pill = `CUE ${cue.f.nr} · ${lt}`, pw = this.width(pill, 'F2', 13) + 24;
-      c.rgb(...RED).rect(0, H - 14, W, 14);
-      c.rgb(...RED).rect(W - M - pw, H - 56, pw, 24); c.rgb(1, 1, 1).text(W - M - pw + 12, H - 48, pill, 'F2', 13);
-      c.rgb(0.07, 0.08, 0.1).text(M, H - 50, this.fit(head, 'F2', 16, CW - pw - 14), 'F2', 16);
-      c.rgb(0.85, 0.86, 0.88, true).line(M, H - 66, W - M, H - 66, 0.8);
-      // Text unter dem Foto zuerst ausmessen, dann das Foto so groß wie möglich
-      const nameL = cue.f.name ? this.wrapMax(cue.f.name, 'F2', 15, CW, 2) : [];
-      const hwL = im.f.hinweis ? this.wrapMax('HINWEIS: ' + im.f.hinweis, 'F2', 12, CW - 20, 5) : [];
-      const inL = im.f.notiz ? this.wrapMax(im.f.notiz, 'F1', 12, CW, 8) : [];
-      const cnL = cue.f.notiz ? this.wrapMax(cue.f.notiz, 'F1', 11, CW, 5) : [];
-      const textH = 34 + nameL.length * 18 + (hwL.length ? hwL.length * 15 + 14 : 0) + (inL.length ? 16 + inL.length * 15 : 0) + (cnL.length ? 16 + cnL.length * 14 : 0);
-      const top = H - 78, size = Math.max(220, Math.min(CW, top - (40 + textH + 14))), x = M + (CW - size) / 2;
+      const topOf = c => {
+        c.rgb(...RED).rect(0, H - 14, W, 14);
+        c.rgb(...RED).rect(W - M - pw, H - 56, pw, 24); c.rgb(1, 1, 1).text(W - M - pw + 12, H - 48, pill, 'F2', 13);
+        this.title(c.rgb(0.07, 0.08, 0.1), M, H - 50, head, 16, 10, CW - pw - 14);
+        c.rgb(0.85, 0.86, 0.88, true).line(M, H - 66, W - M, H - 66, 0.8);
+      };
+      topOf(c);
+      const top = H - 78, size = Math.min(CW, top - (40 + s.textH + 14)), x = M + (CW - size) / 2;
       let y = top - size;
       let d = await Repo.full(im.f.b);
       if (!d) c.rgb(0.6, 0.62, 0.66).text(x + 8, y + size / 2, 'Bilddaten fehlen auf diesem Gerät', 'F1', 11);
@@ -9436,16 +9570,14 @@ Object.assign(Pdf, {
       const cl = `CUE ${cue.f.nr}`;
       c.rgb(0.07, 0.08, 0.1).text(M, y, cl, 'F2', 26);
       c.rgb(0.35, 0.38, 0.43).text(M + this.width(cl, 'F2', 26) + 14, y, `Bild ${lt}${n > 1 ? ` von ${n}` : ''}`, 'F1', 13);
-      y -= 4;
-      nameL.forEach(ln => { y -= 18; c.rgb(0.07, 0.08, 0.1).text(M, y, ln, 'F2', 15); });
-      if (hwL.length) {
-        const hh = hwL.length * 15 + 10; y -= hh + 4;
-        c.rgb(1, 0.92, 0.95).rect(M, y, CW, hh); c.rgb(0.75, 0.1, 0.35).rect(M, y, 4, hh);
-        hwL.forEach((ln, k) => c.rgb(0.62, 0.05, 0.25).text(M + 12, y + hh - 15 - k * 15, ln, 'F2', 12));
-      }
-      if (inL.length) { y -= 16; c.rgb(0.45, 0.48, 0.53).text(M, y, 'NOTIZ', 'F2', 7.5); inL.forEach(ln => { y -= 15; c.rgb(0.1, 0.11, 0.13).text(M, y, ln, 'F1', 12); }); }
-      if (cnL.length) { y -= 16; c.rgb(0.45, 0.48, 0.53).text(M, y, 'NOTIZ ZUR CUE', 'F2', 7.5); cnL.forEach(ln => { y -= 14; c.rgb(0.25, 0.28, 0.33).text(M, y, ln, 'F1', 11); }); }
+      y = this.flowDraw(c, s.txt, y - 4);
+      if (s.more.length) c.rgb(0.07, 0.08, 0.1).text(M, y - 14, `Text geht weiter auf Seite ${s.page + 1}`, 'F2', 10);
       footer(c, pageNo); writePage(c.get(), images);
+      for (const ls of s.more) {
+        const c2 = this._canvas(); pageNo++; topOf(c2);
+        c2.rgb(0.4, 0.43, 0.48).text(M, H - 82, `Cue ${cue.f.nr} · Bild ${lt} (Fortsetzung)`, 'F2', 9);
+        this.flowDraw(c2, ls, H - 92); footer(c2, pageNo); writePage(c2.get(), {});
+      }
       done++; onProgress && onProgress(done, shots.length);
       if (done % 4 === 0) await Utils.frame();
     }
@@ -9663,7 +9795,9 @@ const DiagView = {
       if (x.error) return 'nicht gestartet: ' + x.error;
       return (x.mode === 'zoom' ? 'über Zoom' : 'direkt angesteuert') + (x.optical === true ? ' · echte Linse aktiv' : x.optical === false ? ' · Hauptkamera mit Digitalzoom' : '');
     };
-    return `<div class="item"><span class="lb">Gerät</span><span class="muted">${Utils.esc(r.model || '')}</span></div>` + r.lenses.map(l =>
+    const p = v => `${String(Math.round(v.dx)).replace('-', '−')} / ${String(Math.round(v.dy)).replace('-', '−')}`, o = NatCam.off;
+    const lage = !o ? 'noch nicht gemessen – Kamera einmal öffnen' : (Math.hypot(o.dx, o.dy) < 2 ? 'Kamerabild passt zum Sucher' : `Kamerabild verschoben um ${p(o)}`) + ` · beim Öffnen ${p(NatCam.fix)}`;
+    return `<div class="item"><span class="lb">Gerät<small>Sucher: ${lage}</small></span><span class="muted">${Utils.esc(r.model || '')}</span></div>` + r.lenses.map(l =>
       `<div class="item"><span class="lb">${String(l.label).replace('.', ',')}× ${l.main ? 'Hauptkamera' : l.label < 1 ? 'Weitwinkel' : 'Tele'}<small>Kamera ${Utils.esc(l.id)} · Faktor ${String(l.ratio).replace('.', ',')} · ${Utils.esc(how(l))}</small></span></div>`).join('');
   },
   async open() {
@@ -10031,13 +10165,26 @@ const NatCam = {
       document.documentElement.classList.add('natcam');
       try { await P.start(Object.assign({}, this.rect, { position: 'rear', toBack: true, aspectMode: 'cover', disableAudio: true, storeToFile: false, force: true })); }
       catch (e) { document.documentElement.classList.remove('natcam'); throw e; }
-      this.on = true;
+      this.on = true; this.fix = null; this.off = null; this._al = false; this._noAlign = !this.P().alignPreview;
+      await this._follow(vf);
       clearInterval(this._t); this._t = setInterval(() => this._follow(vf), 300);   // Sucher verschiebt sich (Objektivleiste, Drehen)
     });
   },
-  _follow(vf) {
-    if (!this.on || !vf.isConnected) return;
+  /** Kamerabild hinter dem Sucher halten. Ab 2.13.1 misst das Plugin die wirkliche Lage nach (PreviewAlign.java, patches/): vorher zählte
+      auf manchen Geräten die Statusleiste doppelt, oben im Sucher blieb ein schwarzer Balken. fix = Korrektur, off = Abweichung zuletzt. */
+  fix: null, off: null, _al: false, _noAlign: false,
+  async _follow(vf) {
+    if (!this.on || !vf.isConnected || this._al) return;
     const r = this._rect(vf), o = this.rect;
+    if (!this._noAlign) {
+      this._al = true;
+      try {
+        const m = await this.P().alignPreview(r); this.rect = r;
+        if (m && m.measured) { this.off = { dx: +m.dx || 0, dy: +m.dy || 0 }; if (!this.fix) this.fix = this.off; }
+        return;
+      } catch (e) { if (/not implemented|unimplemented/i.test(String(e && (e.code || e.message) || e))) this._noAlign = true; return; }
+      finally { this._al = false; }
+    }
     if (o && Math.abs(r.x - o.x) + Math.abs(r.y - o.y) + Math.abs(r.width - o.width) + Math.abs(r.height - o.height) < 2) return;
     this.rect = r; this.P().setPreviewSize(r).catch(() => {});
   },

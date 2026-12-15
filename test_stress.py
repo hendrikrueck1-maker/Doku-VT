@@ -1197,7 +1197,7 @@ async def f1_pdf(b):
     t = pdftext(path, layout=False)
     subprocess.run(['pdftoppm', '-r', '50', '-png', path, f'{OUT}/pdf/F1_ueberlang'])
     log('   Überlang: ENDE-DER-BEMERKUNG im PDF:', 'ENDE-DER-BEMERKUNG' in t, '| gekürzt markiert:', '(gekürzt)' in t, '| WARN-ENDE:', 'WARN-ENDE' in t)
-    ok('(gekürzt)' in t, 'Gekürzte Bemerkung ist markiert')
+    ok('ENDE-DER-BEMERKUNG' in t and 'WARN-ENDE' in t and '(gekürzt)' not in t, 'Überlange Bemerkung und Warnhinweis stehen vollständig im PDF (ab 2.14.0)')
     if 'WARN-ENDE' not in t and '…' not in t.split('ACHTUNG')[-1][:900]:
         bef('mittel', 'PDF schneidet lange Warnhinweise nach 6 Zeilen ab – ohne Kennzeichnung',
             'measure() nimmt vom Warnhinweis nur die ersten 6 Zeilen (slice(0,6)), ohne „…“. Gerade der Warnhinweis ist sicherheitsrelevant; das Ende (hier „WARN-ENDE“) fehlt im PDF. '

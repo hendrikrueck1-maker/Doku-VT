@@ -1,5 +1,24 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.14.0 – 15.12.2026
+
+Kein Datenbank-Update, Paketformat unverändert. Enthält auch 2.13.1 (schwarzer Balken im Sucher), das nicht einzeln veröffentlicht wurde. Gilt für Web-App und Android-App.
+
+- **Behoben – PDF kürzte Text:** Ablauf-Schritte der Requisite brachen nach 6 Zeilen mit „…“ ab. Ähnliche Grenzen gab es in allen Abteilungen (Bemerkung, Warnhinweis, Checklistenpunkte, Züge und Positionen, Allgemeine Infos, Notizen, Personen, Inhaltsverzeichnis), im Cue-PDF und im Protokoll der Checkliste. Jetzt wird eingegebener Text immer vollständig gedruckt.
+- **Wie lange Texte verteilt werden:** Ein Schritt, der nicht mehr auf die Seite passt, beginnt auf der nächsten. Ist er länger als eine Seite, läuft er dort weiter. Auf Fotoseiten behalten die Fotos rund die halbe Seite; der Rest einer langen Bemerkung steht auf der Folgeseite („Text geht weiter auf Seite …“).
+- **Plakette oben rechts:** Nennt jetzt Abteilung und Abschnitt, z. B. „REQUISITE · ABLAUF“ oder „LICHT · VOR DER VORSTELLUNG“. Vorher stand bei der Requisite immer „EINRICHTEN“, auch beim Ablauf. „(F.)“ hieß „Fortsetzung“; stattdessen steht auf Folgeseiten klein unter dem Titel z. B. „ABLAUF IN DER VORSTELLUNG · TEIL 1 (Fortsetzung)“.
+- **Lange Titel und Kreise** in der Kopfzeile werden zweizeilig gesetzt. Nur die kleine Fußzeile kürzt sehr lange Titel noch.
+- **Test:** `test_2140.py` (überlange Texte in allen Feldern, geprüft im fertigen PDF).
+
+## 2.13.1 – 15.12.2026
+
+Kein Datenbank-Update, Paketformat unverändert. Die Web-App (iPad/iPhone) ist unverändert.
+
+- **Behoben – schwarzer Balken oben im Sucher (nur Android-App):** Das Kamera-Plugin rechnete die Höhe der Statusleiste doppelt ein und legte das Kamerabild zu tief. Oben blieb ein schwarzer Balken, unten war ein gleich hoher Streifen verdeckt, der auf dem Foto trotzdem mit drauf war. Jetzt stimmen Sucher und Foto überein. Gilt für Doku- und Cue-Kamera.
+- **Nachmessen:** Die App prüft laufend, ob das Kamerabild genau hinter dem Sucher liegt, und schiebt es bei Bedarf zurecht (Drehen, Objektivleiste).
+- **Diagnose:** *Kamera-Objektive* nennt zusätzlich die Lage des Kamerabilds.
+- **Tests:** `test_2131.py`, `PreviewAlignTest.java` (im Patch, mit echten Android-Layouts).
+
 ## 2.13.0 – 15.12.2026
 
 Echte Objektive in der Android-App. Kein Datenbank-Update, Paketformat unverändert, gleicht ohne Einschränkung mit 2.8.x bis 2.12.0 ab. Die Web-App (iPad/iPhone) ist unverändert.

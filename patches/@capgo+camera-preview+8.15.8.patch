@@ -1,8 +1,8 @@
 diff --git a/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraPreview.java b/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraPreview.java
-index 49ab05f..37b930f 100644
+index 49ab05f..70b314c 100644
 --- a/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraPreview.java
 +++ b/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraPreview.java
-@@ -993,6 +993,60 @@ public class CameraPreview extends Plugin implements CameraXView.CameraXViewList
+@@ -993,6 +993,80 @@ public class CameraPreview extends Plugin implements CameraXView.CameraXViewList
          call.resolve(result);
      }
  
@@ -26,6 +26,26 @@ index 49ab05f..37b930f 100644
 +        result.put("lenses", arr);
 +        result.put("model", Build.MANUFACTURER + " " + Build.MODEL);
 +        call.resolve(result);
++    }
++
++    /** Doku VT: Kamerabild genau hinter den Sucher legen (x, y, width, height wie getBoundingClientRect). Darf oft gerufen werden. */
++    @PluginMethod
++    public void alignPreview(PluginCall call) {
++        final float d = getBridge().getActivity().getResources().getDisplayMetrics().density;
++        final int x = Math.round(call.getFloat("x", 0f) * d);
++        final int y = Math.round(call.getFloat("y", 0f) * d);
++        final int w = Math.round(call.getFloat("width", 0f) * d);
++        final int h = Math.round(call.getFloat("height", 0f) * d);
++        runGeometryOperation(call, (view) -> {
++            int[] off = view.alignPreview(x, y, w, h);
++            JSObject o = new JSObject();
++            o.put("measured", off != null);
++            if (off != null) {
++                o.put("dx", off[0] / d);
++                o.put("dy", off[1] / d);
++            }
++            call.resolve(o);
++        });
 +    }
 +
 +    /** Doku VT: auf ein echtes Objektiv umschalten; antwortet, sobald es Bilder liefert. */
@@ -63,8 +83,27 @@ index 49ab05f..37b930f 100644
      @PluginMethod
      public void setZoom(PluginCall call) {
          if (cameraXView == null || !cameraXView.isRunning()) {
+@@ -1523,7 +1597,7 @@ public class CameraPreview extends Plugin implements CameraXView.CameraXViewList
+                             computedX
+                     );
+                 } else {
+-                    computedX = (int) (x * pixelRatio);
++                    computedX = (int) (x * pixelRatio) + PreviewAlign.offsetInParent(getBridge().getWebView())[0];
+                     Log.d("CameraPreview", "Using provided X position: " + x + " * " + pixelRatio + " = " + computedX);
+                 }
+ 
+@@ -1586,7 +1660,8 @@ public class CameraPreview extends Plugin implements CameraXView.CameraXViewList
+                     // If edge-to-edge is active, JavaScript Y is relative to WebView content area
+                     // We need to add the inset to get absolute screen position
+                     if (isEdgeToEdgeActive) {
+-                        computedY += webViewTopInset;
++                        // Doku VT: Lage im gemeinsamen Behälter statt auf dem Bildschirm (sonst zählt die Statusleiste doppelt)
++                        computedY += PreviewAlign.offsetInParent(getBridge().getWebView())[1];
+                         Log.d(
+                             "CameraPreview",
+                             "Edge-to-edge adjustment: Y position " +
 diff --git a/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraXView.java b/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraXView.java
-index 6902795..90e408a 100644
+index 6902795..5aab1e6 100644
 --- a/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraXView.java
 +++ b/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/CameraXView.java
 @@ -18,9 +18,12 @@ import android.hardware.SensorEvent;
@@ -122,7 +161,7 @@ index 6902795..90e408a 100644
                  }
  
                  isRunning = true;
-@@ -4547,6 +4560,234 @@ public class CameraXView implements LifecycleOwner, LifecycleObserver {
+@@ -4547,6 +4560,239 @@ public class CameraXView implements LifecycleOwner, LifecycleObserver {
          });
      }
  
@@ -191,6 +230,11 @@ index 6902795..90e408a 100644
 +            if (isBackCamera(info)) return Camera2CameraInfo.from(info).getCameraId();
 +        }
 +        return null;
++    }
++
++    /** Nur auf dem Hauptthread; null = gerade nicht messbar */
++    int[] alignPreview(int x, int y, int w, int h) {
++        return previewContainer == null ? null : PreviewAlign.align(webView, previewContainer, x, y, w, h);
 +    }
 +
 +    public List<LensCatalog.Lens> getLenses() {
@@ -621,6 +665,64 @@ index 0000000..07d06aa
 +        return Math.abs(r - 4.0 / 3.0) < 0.03;
 +    }
 +}
+diff --git a/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/PreviewAlign.java b/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/PreviewAlign.java
+new file mode 100644
+index 0000000..84018b5
+--- /dev/null
++++ b/node_modules/@capgo/camera-preview/android/src/main/java/app/capgo/capacitor/camera/preview/PreviewAlign.java
+@@ -0,0 +1,52 @@
++package app.capgo.capacitor.camera.preview;
++
++import android.view.View;
++import android.view.ViewGroup;
++
++/**
++ * Doku VT: legt das Kamerabild genau hinter den Sucher der App.
++ *
++ * Das Plugin addiert die Bildschirmposition der WebView zum Abstand des Kamerabilds. Beide liegen aber im selben
++ * Behälter: Ist dieser schon unter die Statusleiste gerückt, zählt sie doppelt, und oben im Sucher bleibt ein schwarzer
++ * Balken. Hier zählt nur die Lage der WebView im gemeinsamen Behälter; danach wird am Bildschirm nachgemessen.
++ */
++final class PreviewAlign {
++
++    private PreviewAlign() {}
++
++    /** Lage der WebView im gemeinsamen Behälter (nicht auf dem Bildschirm) */
++    static int[] offsetInParent(View webView) {
++        View parent = webView.getParent() instanceof View ? (View) webView.getParent() : null;
++        return new int[] {
++            webView.getLeft() - (parent != null ? parent.getPaddingLeft() : 0),
++            webView.getTop() - (parent != null ? parent.getPaddingTop() : 0)
++        };
++    }
++
++    /**
++     * Vergleicht Soll (x, y, w, h in Pixeln, bezogen auf die WebView) mit der wirklichen Lage und korrigiert die Abstände.
++     * @return Abweichung vor der Korrektur {dx, dy} oder null, solange noch ein Layout aussteht
++     */
++    static int[] align(View webView, View container, int x, int y, int w, int h) {
++        if (!(container.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return null;
++        if (container.getWidth() == 0 || container.isLayoutRequested() || webView.isLayoutRequested()) return null;
++        int[] web = new int[2];
++        int[] cam = new int[2];
++        webView.getLocationInWindow(web);
++        container.getLocationInWindow(cam);
++        int dx = cam[0] - (web[0] + x);
++        int dy = cam[1] - (web[1] + y);
++        ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) container.getLayoutParams();
++        boolean size = w > 0 && h > 0 && (Math.abs(p.width - w) > 2 || Math.abs(p.height - h) > 2);
++        if (size || Math.abs(dx) > 1 || Math.abs(dy) > 1) {
++            p.leftMargin -= dx;
++            p.topMargin -= dy;
++            if (size) {
++                p.width = w;
++                p.height = h;
++            }
++            container.setLayoutParams(p);
++        }
++        return new int[] { dx, dy };
++    }
++}
 diff --git a/node_modules/@capgo/camera-preview/android/src/test/java/app/capgo/capacitor/camera/preview/LensCatalogTest.java b/node_modules/@capgo/camera-preview/android/src/test/java/app/capgo/capacitor/camera/preview/LensCatalogTest.java
 new file mode 100644
 index 0000000..8a8d728
@@ -697,5 +799,118 @@ index 0000000..8a8d728
 +        List<LensCatalog.Lens> l = LensCatalog.compute(
 +            s("0", 5.4, 7.3, 5.5, true, false), Arrays.asList(s("2", 5.3, 7.3, 5.5, true, false), s("3", 1.9, 2.8, 2.1, true, false)), 1f, 8f);
 +        assertEquals("1.0*", labels(l));
++    }
++}
+diff --git a/node_modules/@capgo/camera-preview/android/src/test/java/app/capgo/capacitor/camera/preview/PreviewAlignTest.java b/node_modules/@capgo/camera-preview/android/src/test/java/app/capgo/capacitor/camera/preview/PreviewAlignTest.java
+new file mode 100644
+index 0000000..24ab04c
+--- /dev/null
++++ b/node_modules/@capgo/camera-preview/android/src/test/java/app/capgo/capacitor/camera/preview/PreviewAlignTest.java
+@@ -0,0 +1,107 @@
++package app.capgo.capacitor.camera.preview;
++
++import static org.junit.Assert.assertArrayEquals;
++import static org.junit.Assert.assertEquals;
++
++import android.app.Activity;
++import android.view.View;
++import android.widget.FrameLayout;
++import androidx.coordinatorlayout.widget.CoordinatorLayout;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.Robolectric;
++import org.robolectric.RobolectricTestRunner;
++import org.robolectric.annotation.Config;
++
++/** Lage des Kamerabilds mit echten Android-Layouts (Pixel 6 Pro: 1440×3120, Statusleiste 145 px) */
++@RunWith(RobolectricTestRunner.class)
++@Config(sdk = 34, manifest = Config.NONE)
++public class PreviewAlignTest {
++
++    private static final int BAR = 145;
++    private static final int X = 21, Y = 800, S = 1398;
++
++    // Positionen gibt es nur in einem echten Fenster
++    private final Activity ctx = Robolectric.buildActivity(Activity.class).setup().get();
++    private final FrameLayout decor = new FrameLayout(ctx);
++    private final CoordinatorLayout parent = new CoordinatorLayout(ctx);
++    private final View web = new View(ctx);
++    private final View cam = new View(ctx);
++
++    private void layout() {
++        decor.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(3120, View.MeasureSpec.EXACTLY));
++        decor.layout(0, 0, 1440, 3120);
++    }
++
++    private void build(int decorPadding, int parentPadding) {
++        decor.setPadding(0, decorPadding, 0, 0);
++        parent.setPadding(0, parentPadding, 0, 0);
++        decor.addView(parent, new FrameLayout.LayoutParams(-1, -1));
++        parent.addView(web, new CoordinatorLayout.LayoutParams(-1, -1));
++        ctx.setContentView(decor);
++        layout();
++    }
++
++    private void addCam(int top) {
++        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(S, S);
++        p.leftMargin = X;
++        p.topMargin = top;
++        parent.addView(cam, p);
++        layout();
++    }
++
++    private int gap() {
++        int[] a = new int[2], b = new int[2];
++        web.getLocationInWindow(a);
++        cam.getLocationInWindow(b);
++        return b[1] - (a[1] + Y);
++    }
++
++    @Test
++    public void oldCalculationLeavesBarAndAlignRemovesIt() {
++        build(BAR, 0);
++        int[] loc = new int[2], top = new int[2];
++        web.getLocationInWindow(loc);
++        decor.getLocationInWindow(top);
++        assertEquals(BAR, loc[1] - top[1]);
++        addCam(Y + loc[1] - top[1]);                                   // so rechnete das Plugin
++        assertEquals("schwarzer Balken in Höhe der Statusleiste", BAR, gap());
++        assertArrayEquals(new int[] { 0, BAR }, PreviewAlign.align(web, cam, X, Y, S, S));
++        layout();
++        assertEquals(0, gap());
++        assertArrayEquals(new int[] { 0, 0 }, PreviewAlign.align(web, cam, X, Y, S, S));
++    }
++
++    @Test
++    public void startOffsetIsRightInEveryLayout() {
++        build(BAR, 0);
++        addCam(Y + PreviewAlign.offsetInParent(web)[1]);
++        assertEquals(0, gap());
++    }
++
++    @Test
++    public void startOffsetWithPaddedParent() {
++        build(0, BAR);
++        addCam(Y + PreviewAlign.offsetInParent(web)[1]);
++        assertEquals(0, gap());
++    }
++
++    @Test
++    public void edgeToEdgeStaysUntouched() {
++        build(0, 0);
++        addCam(Y + PreviewAlign.offsetInParent(web)[1]);
++        assertArrayEquals(new int[] { 0, 0 }, PreviewAlign.align(web, cam, X, Y, S, S));
++        assertEquals(false, cam.isLayoutRequested());
++    }
++
++    @Test
++    public void followsMovedAndResizedViewfinder() {
++        build(BAR, 0);
++        addCam(Y);
++        PreviewAlign.align(web, cam, X, Y - 84, 1200, 1200);
++        layout();
++        assertEquals(-84, gap());
++        assertEquals(1200, cam.getWidth());
++        assertEquals(1200, cam.getHeight());
 +    }
 +}
