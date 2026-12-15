@@ -354,6 +354,9 @@ Vorbereitung: Datei auf GitHub Pages legen (https) und jeweils in Safari bzw. Ch
 **Offline & Robustheit**
 - [ ] App zum Home-Bildschirm hinzufügen, einmal öffnen, dann Flugmodus: Die App startet und alles funktioniert.
 - [ ] Neue Version hochladen (`APP_VERSION`, `sw.js`, `version.json` erhöhen): Der Hinweis „Aktualisieren“ erscheint, danach ist die neue Version aktiv.
+- [ ] 2.12.0: *Einstellungen → Gerät → Nach Update suchen* meldet „ist aktuell“ bzw. bietet die neue Version an (iPad und iPhone).
+- [ ] 2.12.0 (Android-App): Neuer Eintrag → Foto: Der Sucher zeigt das Kamerabild, nach „Fertig“ ist der Eintrag mit Foto wieder da.
+- [ ] 2.12.0: Bearbeiten an → zurück zu den Veranstaltungen → andere Doku öffnen: Ansicht.
 - [ ] Diagnose: Speicher, dauerhafter Speicher, offene Änderungen, Protokoll.
 
 ---

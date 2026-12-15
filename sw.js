@@ -2,15 +2,16 @@
    Offline-Start: Die App-Dateien kommen aus dem Cache, im Hintergrund wird
    die neue Fassung geholt (stale-while-revalidate). Bei jeder neuen Version
    VERSION erhöhen – dann wird der alte Cache entfernt.                       */
-const VERSION = '2.11.1';
+const VERSION = '2.12.0';
 const CACHE = 'dokuvt-' + VERSION;
 const CORE = ['./', './index.html', './manifest.json'];                       // muss vorhanden sein
 const EXTRA = ['./icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];  // fehlertolerant
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
-    await c.addAll(CORE);
-    await Promise.all(EXTRA.map(u => c.add(u).catch(() => null)));   // fehlendes Icon verhindert die Installation nicht
+    const neu = u => new Request(u, { cache: 'reload' });            // am Browser-Cache vorbei – sonst landete bis 10 Min. nach dem Upload die alte Fassung im neuen Cache (ab 2.12.0)
+    await c.addAll(CORE.map(neu));
+    await Promise.all(EXTRA.map(u => c.add(neu(u)).catch(() => null)));   // fehlendes Icon verhindert die Installation nicht
   }));
 });
 self.addEventListener('activate', e => {

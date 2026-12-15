@@ -83,7 +83,7 @@ async def main():
         await W.click('.cam [data-a=close]'); await W.wait_for_timeout(300)
         await W.evaluate("SettingsView.open()"); await W.wait_for_timeout(300)
         t = await W.inner_text('.sheet') if await W.query_selector('.sheet') else await W.evaluate("document.body.innerText")
-        ok('Web-App' in t and 'Nach Update suchen' not in t, 'Web: Einstellungen zeigen „Web-App“, kein APK-Update')
+        ok('Web-App' in t and not await W.query_selector('[data-act=apkupd]') and await W.query_selector('[data-act=pwaupd]') is not None, 'Web: Einstellungen zeigen „Web-App“, eigener Update-Knopf (ab 2.12.0), kein APK-Update')
         await ctx.close()
 
         print('--- 2. App: native Kamera')

@@ -1,5 +1,16 @@
 # Änderungsprotokoll – Doku VT
 
+## 2.12.0 – 15.12.2026
+
+Kein Datenbank-Update, Paketformat unverändert, gleicht ohne Einschränkung mit 2.8.x bis 2.11.1 ab. Web-App und Android-App haben dieselbe Version.
+
+- **Behoben – Doku-Kamera ohne Bild (nur Android-App):** Beim Fotografieren aus einem Eintrag zeigte der Sucher den Eintrag statt des Kamerabilds. Ursache: Das Kamerabild liegt hinter der App, und das offene Eintrag-Blatt wurde als Einziges nicht ausgeblendet. Es verdeckte das Bild. Betraf alle Fotos aus einem Blatt heraus (Licht, Ton, Bühne, Requisite, „Ersetzen“), nicht die Cue-Kamera.
+- **Neu – „Nach Update suchen“ in der Web-App:** *Einstellungen → Gerät*. Sagt immer Bescheid: aktuell, neue Version (mit Rückfrage) oder keine Verbindung.
+- **Update-Hinweis kommt wieder:** Der automatische Hinweis erschien nur einmal je App-Start. Auf dem iPad bleibt die App oft tagelang offen. Jetzt erscheint er beim Zurückholen der App erneut, höchstens einmal je Stunde.
+- **Update zuverlässiger:** Die Web-App startet erst neu, wenn die neue Fassung vollständig geladen ist (vorher nach 4 Sekunden, bei langsamem Netz kam die alte zurück). Klappt das Laden nicht, bleibt die laufende Version unverändert und es erscheint ein Hinweis. Der Service Worker holt die Dateien am Browser-Cache vorbei.
+- **Ansichtsmodus beim Verlassen:** Wer zu den Veranstaltungen, zu „Abgespielt“ oder zu den Cue-Listen zurückgeht, verlässt den Bearbeitungsmodus. Die nächste Doku öffnet in der Ansicht. Neu angelegte Veranstaltungen öffnen weiter direkt zum Bearbeiten.
+- **Test:** `test_2120.py` (prüft an den Bildpunkten, dass der Sucher wirklich frei ist; dazu Web-Update mit echtem Service Worker und Ansichtsmodus). Mit 2.11.1 schlägt er fehl.
+
 ## 2.11.1 – 08.12.2026
 
 Korrektur Android-App. Kein Datenbank-Update, Paketformat unverändert, gleicht mit 2.8.x bis 2.11.0 ab. Die Web-App (iPad/iPhone) ist nicht betroffen.

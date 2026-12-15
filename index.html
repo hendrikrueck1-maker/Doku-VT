@@ -696,7 +696,11 @@ button.item:hover{background:var(--surf2)}
 /* Android-App (ab 2.10.0): Das Kamerabild liegt NATIV hinter der Web-Ansicht. Der Sucher wird durchsichtig, alles drumherum
    deckt ein großer Schatten ab; die übrige App ist solange unsichtbar (sonst schiene sie durch das Loch). */
 html.natcam,html.natcam body{background:transparent!important}
-html.natcam body>*:not(.cam):not(.toasts):not(.flyshot):not(.scrim){visibility:hidden!important}
+html.natcam body>*:not(.cam):not(.toasts):not(.flyshot){visibility:hidden!important}
+/* ab 2.12.0: Blätter UNTER der Kamera (Eintrag-Editor, Requisite …) sind ebenfalls unsichtbar – sie verdeckten vorher das Kamerabild.
+   Nur was ÜBER der Kamera geöffnet wird (z. B. „Cue-Nummer“), steht im Dokument hinter ihr und bleibt sichtbar. */
+html.natcam body>.cam.nat~.scrim{visibility:visible!important}
+html.natcam body::after{display:none!important}
 html.natcam .cam.nat{background:transparent}
 html.natcam .cam.nat .vf{background:transparent;box-shadow:0 0 0 200vmax #000}
 .cam.nat .vf video{visibility:hidden}
@@ -1296,7 +1300,7 @@ window.addEventListener('unhandledrejection', function (e) { Boot.fail(e.reason 
      Decoder) · Pdf · Sync (Kern + Adapter: Datei, WebRTC, Server-Stub)
      Ui (Overlays, Dialoge, Toasts) · Views · Editor · App
    ===================================================================== */
-const APP_VERSION = '2.11.1';
+const APP_VERSION = '2.12.0';
 const DB_NAME = 'lichtdoku';
 /* Datenbank: wird OHNE Versionsnummer geöffnet (ab 2.4.1). Ein Datenbank-Update (neue Version) muss warten,
    bis jede andere offene Doku VT-Instanz die Datenbank freigibt – auf iPad/iPhone wird eine App im Hintergrund
@@ -9751,7 +9755,7 @@ const SettingsView = {
       </div>
       <div class="group"><h3>Gerät</h3>
         <button class="item" data-act="name"><span class="lb">Gerätename<small>${Utils.esc(Sync.deviceName())} – wird beim Abgleich angezeigt</small></span>${I('edit')}</button>
-        ${Native.is() ? `<button class="item" data-act="apkupd"><span class="lb">Nach Update suchen<small>Android-App · neue Versionen kommen von GitHub</small></span>${I('download')}</button>` : ''}
+        ${Native.is() ? `<button class="item" data-act="apkupd"><span class="lb">Nach Update suchen<small>Android-App · neue Versionen kommen von GitHub</small></span>${I('download')}</button>` : Pwa.usable() ? `<button class="item" data-act="pwaupd"><span class="lb">Nach Update suchen<small>${Pwa.avail ? `Version ${Utils.esc(Pwa.avail)} ist verfügbar – antippen zum Installieren` : `Installiert: ${APP_VERSION} · braucht kurz Internet`}</small></span>${I('download')}</button>` : ''}
       </div>
       <div class="group"><h3>Daten</h3>
         <button class="item" data-act="sync"><span class="lb">Abgleich & Sicherung</span>${I('arrowR')}</button>
@@ -9769,6 +9773,7 @@ const SettingsView = {
       if (b.dataset.set) { await Settings.set({ [b.dataset.set]: b.dataset.val }); render(); }
       else if (b.dataset.num) { await Settings.set({ [b.dataset.num]: +b.dataset.val }); render(); }
       else if (b.dataset.act === 'apkupd') Native.checkUpdate(true);
+      else if (b.dataset.act === 'pwaupd') { if (b.disabled) return; b.disabled = true; try { await Pwa.checkVersion(true); } finally { if (b.isConnected) render(); } }
       else if (b.dataset.act === 'name') { const n = await Ui.prompt('Gerätename', Settings.v.deviceName || Sync.deviceName(), 'z. B. iPad Beleuchtung'); if (n != null) { await Settings.set({ deviceName: n.trim() }); render(); } }
       else if (b.dataset.act === 'house') Req.editHouse(App.state.route === 'show' ? App.state.showId : null);
       else if (b.dataset.act === 'pkeys') Req.editQuick(() => render());
@@ -10070,31 +10075,57 @@ const Pwa = {
     this.checkVersion();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.checkVersion(); });
   },
-  /** version.json vom Server (am Cache vorbei) mit APP_VERSION vergleichen */
-  async checkVersion() {
-    if (!navigator.onLine || this.offered) return;
+  usable() { return this.ENABLED && !Native.is() && /^https?:$/.test(location.protocol); },
+  avail: '', _offeredAt: 0,
+  /** version.json vom Server (am Cache vorbei) mit APP_VERSION vergleichen.
+      manual (ab 2.12.0, Einstellungen → Gerät → „Nach Update suchen“): antwortet immer, auch wenn es nichts Neues gibt. */
+  async checkVersion(manual = false) {
+    // Hinweis von selbst höchstens einmal je Stunde. Vorher nur einmal je App-Start – auf dem iPad bleibt die App oft tagelang offen.
+    if (!manual && (!navigator.onLine || Date.now() - this._offeredAt < 3600e3)) return;
+    if (!navigator.onLine) { Ui.toast('Kein Internet – Update-Prüfung nicht möglich', 'warn'); return; }
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);      // WLAN ohne Internet (Fritzbox): nicht ewig warten
+    let v = '';
     try {
-      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-      if (!r.ok) return;
-      const v = await r.json();
-      if (v && v.version && this.newer(v.version, APP_VERSION)) {
-        this.offered = true;
-        Ui.toast(`Neue Version ${v.version} verfügbar`, '', { action: { label: 'Aktualisieren', fn: () => this.update() }, ms: 12000 });
-      }
-    } catch (e) { /* offline – kein Problem */ }
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: ac.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      v = String((await r.json()).version || '');
+    } catch (e) {                                                                     // offline – von selbst kein Problem
+      if (manual) Ui.toast('Update-Prüfung nicht möglich – bitte mit dem Internet verbinden und noch einmal versuchen.', 'warn', { ms: 6000 });
+      return;
+    } finally { clearTimeout(tm); }
+    if (!v || !this.newer(v, APP_VERSION)) { this.avail = ''; if (manual) Ui.toast(`Doku VT ist aktuell (${APP_VERSION})`); return; }
+    this.avail = v; this._offeredAt = Date.now();
+    if (!manual) { Ui.toast(`Neue Version ${v} verfügbar`, '', { action: { label: 'Aktualisieren', fn: () => this.update() }, ms: 12000 }); return; }
+    if (await Ui.confirm(`Version ${v} installieren?`, `Installiert ist ${APP_VERSION}. Die App lädt das Update und startet neu.\n\nAlle Daten auf diesem Gerät bleiben erhalten.`, 'Aktualisieren')) {
+      await Ui.afterBack(); await this.update();
+    }
   },
   newer(a, b) { const pa = a.split('.').map(Number), pb = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); } return false; },
   async update() {
-    if (document.querySelector('[data-editor]')) { Ui.toast('Bitte zuerst den offenen Eintrag speichern.', 'warn'); this.offered = false; return; }
+    if (document.querySelector('[data-editor]')) { Ui.toast('Bitte zuerst den offenen Eintrag speichern.', 'warn'); this._offeredAt = 0; return; }
+    const bz = Ui.busy('Update wird geladen …');
     this.wantReload = true;
-    try {
-      if (this.reg) {
-        await this.reg.update();
-        const w = this.reg.waiting || this.reg.installing;
-        if (w) { w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); return; }
+    if (this.reg) {
+      let w = null, fail = false;
+      try { await this.reg.update(); w = this.reg.installing || this.reg.waiting; if (w) fail = !(await this._installed(w)); }
+      catch (e) { fail = true; }
+      if (fail) {                          // nicht neu laden: es käme nur wieder die alte Fassung
+        this.wantReload = false; bz.close();
+        Ui.toast('Das Update konnte nicht geladen werden – bitte Internet prüfen und noch einmal versuchen.', 'err', { ms: 6000 });
+        return;
       }
-    } catch (e) { /* weiter mit Neuladen */ }
+      if (w) { w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); return; }
+    }
     location.reload();
+  },
+  /** Wartet, bis die neue Fassung vollständig im Cache liegt (ab 2.12.0). Vorher wurde nach 4 s neu geladen – bei langsamem Netz kam die alte App zurück. */
+  _installed(w) {
+    return new Promise(res => {
+      const chk = () => { if (w.state === 'redundant') end(false); else if (w.state !== 'installing' && w.state !== 'parsed') end(true); };
+      const tm = setTimeout(() => end(false), 90000);
+      const end = v => { clearTimeout(tm); w.removeEventListener('statechange', chk); res(v); };
+      w.addEventListener('statechange', chk); chk();
+    });
   }
 };
 
@@ -10243,6 +10274,8 @@ const App = {
     else if (h[0] === 'cue' && Cues.list(h[1])) { this.state.route = 'cue'; this.state.showId = null; this.state.cueListId = h[1]; }
     else if (h[0] === 'archiv') { this.state.route = 'archiv'; this.state.showId = null; }                  // Abgespielt (ab 2.9.0)
     else { this.state.route = 'home'; this.state.showId = null; }
+    // Zurück in einer Übersicht (Veranstaltungen, Abgespielt, Cue-Listen): Bearbeitungsmodus aus – die nächste Doku öffnet in der Ansicht (ab 2.12.0)
+    if (this.state.route !== 'show' && this.state.route !== 'cue') this.state.edit = false;
     this.render(true);
     window.scrollTo(0, 0);
   },
